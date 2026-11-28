@@ -1512,6 +1512,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     var mouseTimer: Timer!
     var statusItem: NSStatusItem!
     var tuningWindow: NSWindow?
+    var weeklyReportWindow: WeeklyReportPanel?
     var demoWindow: NSWindow?
     let demo = DemoRunner()
     let model = StateModel()
@@ -1522,6 +1523,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         demo.clear()                                // 上次沒收掉的示範檔
         NotificationCenter.default.addObserver(forName: openSettingsNotification, object: nil, queue: .main) { [weak self] _ in
             self?.openTuning()
+        }
+        NotificationCenter.default.addObserver(forName: openWeeklyReportNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.openWeeklyReport()
         }
         buildIslands()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
@@ -1828,9 +1832,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         demoWindow?.makeKeyAndOrderFront(nil)
     }
 
+    func openWeeklyReport() {
+        if weeklyReportWindow == nil {
+            let window = WeeklyReportPanel()
+            window.delegate = self
+            weeklyReportWindow = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        weeklyReportWindow?.makeKeyAndOrderFront(nil)
+    }
+
     // 關掉的視窗要真的釋放：設定視窗裡有會動的預覽，只是藏起來的話會一直在背景跑動畫、很耗電。
     func windowWillClose(_ notification: Notification) {
         let w = notification.object as? NSWindow
+        if let weeklyReportWindow, w === weeklyReportWindow {
+            self.weeklyReportWindow = nil
+            return
+        }
         if w === demoWindow {
             demo.clear()                                // 關掉示範視窗 = 結束示範
         } else {
@@ -1843,6 +1861,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
     }
 }
+
+#if DEV
+if CommandLine.arguments.contains("--weekly-report-dump") {
+    dumpWeeklyReport()
+    exit(EXIT_SUCCESS)
+}
+#endif
 
 let app = NSApplication.shared
 let delegate = AppDelegate()

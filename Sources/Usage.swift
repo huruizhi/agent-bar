@@ -889,6 +889,18 @@ struct UsageDashboardView: View {
 
                 Spacer()
 
+                Button {
+                    NotificationCenter.default.post(name: openWeeklyReportNotification, object: nil)
+                } label: {
+                    Label(L("周報", "Weekly Report"), systemImage: "square.and.arrow.up")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(.white, in: Capsule())
+                }
+                .buttonStyle(.plain)
+
                 Circle()
                     .fill(Color(red: 0.24, green: 0.84, blue: 0.55))
                     .frame(width: 5, height: 5)
