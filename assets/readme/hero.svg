@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="390" viewBox="0 0 1200 390"
+     role="img" aria-labelledby="title desc">
+  <title id="title">Agent Bar — Top-edge AI agent monitor and quota bar for macOS</title>
+  <desc id="desc">Technical overview showing Agent Bar pinned to the top edge of a macOS display with side-by-side Antigravity and Codex quota comb meters and 7-day local token cost summary.</desc>
+
+  <!-- Editorial dark slate foundation -->
+  <rect width="1200" height="390" fill="#111820"/>
+  <rect x="24" y="24" width="1152" height="342" rx="6" fill="none" stroke="#263440" stroke-width="1"/>
+
+  <!-- Left column: identity, plain-language value, factual metadata -->
+  <g id="title-block" transform="translate(56, 62)">
+    <text x="0" y="18" fill="#78A9C2"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="18" font-weight="600" letter-spacing="1.2">MACOS 14+ · SWIFT &amp; APPKIT</text>
+
+    <text x="0" y="82" fill="#EDF2F4"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+          font-size="54" font-weight="700" letter-spacing="-0.8">Agent Bar</text>
+
+    <text x="0" y="130" fill="#C7D2D9"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+          font-size="21" font-weight="400">Live task state, rate-limit quotas,</text>
+    <text x="0" y="160" fill="#C7D2D9"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+          font-size="21" font-weight="400">and 7-day token cost reports pinned</text>
+    <text x="0" y="190" fill="#C7D2D9"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+          font-size="21" font-weight="400">to the top edge of your display.</text>
+
+    <line x1="0" y1="218" x2="436" y2="218" stroke="#263440" stroke-width="1"/>
+
+    <text x="0" y="248" fill="#EDF2F4"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="18" font-weight="500">Antigravity · Codex · Claude Code</text>
+    <text x="0" y="276" fill="#9AA7AF"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="18">Local hooks &amp; JSONL · Zero servers</text>
+  </g>
+
+  <!-- Vertical structural divider -->
+  <line x1="528" y1="48" x2="528" y2="342" stroke="#263440" stroke-width="1"/>
+
+  <!-- Right column: actual interface specimen (top-edge bar + expanded quota panel) -->
+  <g id="project-proof" transform="translate(556, 24)">
+    <!-- Display top surface -->
+    <rect x="0" y="0" width="596" height="342" fill="#151F29"/>
+    <rect x="0" y="1" width="596" height="26" fill="#1C2936"/>
+    <line x1="0" y1="27" x2="596" y2="27" stroke="#263440" stroke-width="1"/>
+
+    <!-- Expanded IslandShape anchored flush to display top edge (y=0) -->
+    <path d="M 46 0
+             C 58 0, 66 8, 66 20
+             L 66 226
+             C 66 237, 75 246, 86 246
+             L 510 246
+             C 521 246, 530 237, 530 226
+             L 530 20
+             C 530 8, 538 0, 550 0 Z"
+          fill="#0B0F14" stroke="#2E3E4B" stroke-width="1"/>
+
+    <!-- Left provider column: Antigravity PRO -->
+    <g id="left-provider" transform="translate(88, 28)">
+      <path d="M 9 0 C 9.4 5.2, 12.8 8.6, 18 9 C 12.8 9.4, 9.4 12.8, 9 18 C 8.6 12.8, 5.2 9.4, 0 9 C 5.2 8.6, 8.6 5.2, 9 0 Z"
+            fill="#78A9C2"/>
+      <text x="25" y="15" fill="#EDF2F4"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+            font-size="20" font-weight="600">Antigravity</text>
+      <rect x="135" y="0" width="44" height="20" rx="4" fill="#1A242E"/>
+      <text x="157" y="15" text-anchor="middle" fill="#9AA7AF"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            font-size="18" font-weight="600">PRO</text>
+
+      <text x="0" y="52" fill="#9AA7AF"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+            font-size="18">Gemini 5h</text>
+      <text x="196" y="52" text-anchor="end" fill="#EDF2F4"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            font-size="20" font-weight="700">21%</text>
+
+      <!-- 15-tick comb meter -->
+      <g id="left-comb" transform="translate(0, 64)">
+        <rect x="0"   y="0" width="9" height="18" rx="2" fill="#78A9C2"/>
+        <rect x="13"  y="0" width="9" height="18" rx="2" fill="#78A9C2"/>
+        <rect x="26"  y="0" width="9" height="18" rx="2" fill="#78A9C2"/>
+        <rect x="39"  y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="52"  y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="65"  y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="78"  y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="91"  y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="104" y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="117" y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="130" y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="143" y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="156" y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="169" y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="182" y="0" width="9" height="18" rx="2" fill="#22303C"/>
+      </g>
+      <text x="0" y="106" fill="#9AA7AF"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            font-size="18">Resets in 3h</text>
+    </g>
+
+    <!-- Right provider column: Codex PRO -->
+    <g id="right-provider" transform="translate(312, 28)">
+      <polygon points="9,1 16,5 16,13 9,17 2,13 2,5" fill="none" stroke="#5EC2A6" stroke-width="2"/>
+      <circle cx="9" cy="9" r="2.2" fill="#5EC2A6"/>
+      <text x="25" y="15" fill="#EDF2F4"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+            font-size="20" font-weight="600">Codex</text>
+      <rect x="90" y="0" width="44" height="20" rx="4" fill="#1A242E"/>
+      <text x="112" y="15" text-anchor="middle" fill="#9AA7AF"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            font-size="18" font-weight="600">PRO</text>
+
+      <text x="0" y="52" fill="#9AA7AF"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+            font-size="18">Weekly</text>
+      <text x="196" y="52" text-anchor="end" fill="#EDF2F4"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            font-size="20" font-weight="700">11%</text>
+
+      <g id="right-comb" transform="translate(0, 64)">
+        <rect x="0"   y="0" width="9" height="18" rx="2" fill="#5EC2A6"/>
+        <rect x="13"  y="0" width="9" height="18" rx="2" fill="#5EC2A6"/>
+        <rect x="26"  y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="39"  y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="52"  y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="65"  y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="78"  y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="91"  y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="104" y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="117" y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="130" y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="143" y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="156" y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="169" y="0" width="9" height="18" rx="2" fill="#22303C"/>
+        <rect x="182" y="0" width="9" height="18" rx="2" fill="#22303C"/>
+      </g>
+      <text x="0" y="106" fill="#9AA7AF"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            font-size="18">Resets in 3d</text>
+    </g>
+
+    <!-- Panel footer bar -->
+    <line x1="88" y1="170" x2="508" y2="170" stroke="#22303C" stroke-width="1"/>
+    <text x="88" y="206" fill="#9AA7AF"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+          font-size="18">Settings</text>
+
+    <rect x="232" y="185" width="140" height="30" rx="6" fill="#EDF2F4"/>
+    <text x="302" y="206" text-anchor="middle" fill="#111820"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+          font-size="18" font-weight="600">Weekly Report</text>
+
+    <circle cx="392" cy="200" r="4" fill="#5EC2A6"/>
+    <text x="508" y="206" text-anchor="end" fill="#9AA7AF"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="18">Synced 2m</text>
+
+    <!-- Bottom specimen strip: weekly report readout -->
+    <rect x="66" y="268" width="464" height="50" rx="6" fill="#111820" stroke="#263440" stroke-width="1"/>
+    <text x="84" y="299" fill="#9AA7AF"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="18">7d report:</text>
+    <text x="194" y="299" fill="#EDF2F4"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="18" font-weight="600">1.46B tok</text>
+    <text x="512" y="299" text-anchor="end" fill="#5EC2A6"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="18" font-weight="600">~$235 API eq.</text>
+  </g>
+</svg>

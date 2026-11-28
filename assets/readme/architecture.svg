@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="360" viewBox="0 0 1200 360"
+     role="img" aria-labelledby="title desc">
+  <title id="title">Agent Bar local telemetry and quota pipeline</title>
+  <desc id="desc">Data flow diagram showing how Antigravity, Codex, and Claude Code write or expose local session and quota files on macOS, cached under ~/.claude/tools/island/ and rendered by Agent Bar.app.</desc>
+
+  <rect width="1200" height="360" fill="#111820"/>
+  <rect x="24" y="24" width="1152" height="312" rx="6" fill="none" stroke="#263440" stroke-width="1"/>
+
+  <!-- Column headers -->
+  <g id="column-headers" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" fill="#78A9C2" font-weight="600">
+    <text x="56" y="62">1. LOCAL AGENT SOURCES</text>
+    <text x="456" y="62">2. DISK STATE &amp; CACHE</text>
+    <text x="844" y="62">3. AGENT BAR.APP (SWIFT)</text>
+  </g>
+  <line x1="56" y1="78" x2="1144" y2="78" stroke="#263440" stroke-width="1"/>
+
+  <!-- Column 1: Agent sources -->
+  <g id="sources" transform="translate(56, 98)">
+    <rect x="0" y="0" width="336" height="64" rx="5" fill="#17212B" stroke="#2E3E4B" stroke-width="1"/>
+    <text x="16" y="27" fill="#EDF2F4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="600">Antigravity</text>
+    <text x="16" y="50" fill="#9AA7AF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18">hooks.json + agy statusLine</text>
+
+    <rect x="0" y="78" width="336" height="64" rx="5" fill="#17212B" stroke="#2E3E4B" stroke-width="1"/>
+    <text x="16" y="105" fill="#EDF2F4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="600">Codex</text>
+    <text x="16" y="128" fill="#9AA7AF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18">~/.codex/sessions/*.jsonl</text>
+
+    <rect x="0" y="156" width="336" height="64" rx="5" fill="#17212B" stroke="#2E3E4B" stroke-width="1"/>
+    <text x="16" y="183" fill="#EDF2F4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="600">Claude Code</text>
+    <text x="16" y="206" fill="#9AA7AF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18">settings.json + transcripts</text>
+  </g>
+
+  <!-- Connectors 1 -> 2 -->
+  <g id="connectors-left" stroke="#78A9C2" stroke-width="1.5" fill="none">
+    <line x1="392" y1="130" x2="450" y2="130"/>
+    <polygon points="456,130 447,125 447,135" fill="#78A9C2" stroke="none"/>
+
+    <line x1="392" y1="208" x2="450" y2="208"/>
+    <polygon points="456,208 447,203 447,213" fill="#78A9C2" stroke="none"/>
+
+    <line x1="392" y1="286" x2="450" y2="286"/>
+    <polygon points="456,286 447,281 447,291" fill="#78A9C2" stroke="none"/>
+  </g>
+
+  <!-- Column 2: ~/.claude/tools/island/ -->
+  <g id="local-cache" transform="translate(456, 98)">
+    <rect x="0" y="0" width="324" height="220" rx="5" fill="#17212B" stroke="#34434D" stroke-width="1"/>
+    <text x="16" y="28" fill="#EDF2F4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="600">~/.claude/tools/island/</text>
+    <line x1="16" y1="42" x2="308" y2="42" stroke="#263440" stroke-width="1"/>
+
+    <text x="16" y="72" fill="#EDF2F4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18">sessions/*.json</text>
+    <text x="16" y="95" fill="#9AA7AF" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18">Live phase &amp; tool activity</text>
+
+    <text x="16" y="132" fill="#EDF2F4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18">quota-cache.json</text>
+    <text x="16" y="155" fill="#9AA7AF" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18">Persisted windows &amp; plan tier</text>
+
+    <text x="16" y="190" fill="#EDF2F4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18">weekly-report-cache.json</text>
+  </g>
+
+  <!-- Connectors 2 -> 3 -->
+  <g id="connectors-right" stroke="#5EC2A6" stroke-width="1.5" fill="none">
+    <line x1="780" y1="154" x2="838" y2="154"/>
+    <polygon points="844,154 835,149 835,159" fill="#5EC2A6" stroke="none"/>
+
+    <line x1="780" y1="262" x2="838" y2="262"/>
+    <polygon points="844,262 835,257 835,267" fill="#5EC2A6" stroke="none"/>
+  </g>
+
+  <!-- Column 3: Agent Bar UI surfaces -->
+  <g id="app-surfaces" transform="translate(844, 98)">
+    <rect x="0" y="0" width="300" height="102" rx="5" fill="#17212B" stroke="#2E3E4B" stroke-width="1"/>
+    <text x="16" y="29" fill="#EDF2F4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="600">Top-Edge Bar &amp; Quota</text>
+    <text x="16" y="56" fill="#9AA7AF" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18">0.15s poll · Up to 2 active tools</text>
+    <text x="16" y="82" fill="#9AA7AF" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18">Hover summary &amp; drag offset</text>
+
+    <rect x="0" y="118" width="300" height="102" rx="5" fill="#17212B" stroke="#2E3E4B" stroke-width="1"/>
+    <text x="16" y="147" fill="#EDF2F4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="600">Weekly Token Report</text>
+    <text x="16" y="174" fill="#9AA7AF" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18">7-day bars · Top 3 models</text>
+    <text x="16" y="200" fill="#9AA7AF" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18">API cost eq. &amp; 2x PNG export</text>
+  </g>
+</svg>
