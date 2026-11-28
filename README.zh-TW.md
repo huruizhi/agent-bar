@@ -60,12 +60,18 @@
 
 | 分頁 | 內容 |
 | --- | --- |
-| 一般 | 介面語言（自動／中文／English）、登入時自動啟動、顯示方式（自動／常駐／滑鼠靠近）、多螢幕、滑鼠經過時讓開、送出後沒動靜自動暫停、恢復預設外觀 |
-| 連接 | Claude Code 連接／中斷連接；也顯示 Codex 的任務（讀 Codex 自己的工作紀錄，不用設定） |
+| 一般 | 介面語言（自動／中文(简)／中文(繁)／English）、登入時自動啟動、顯示方式（緊湊／自動／常駐／滑鼠靠近）、多螢幕、滑鼠經過時讓開、送出後沒動靜自動暫停、恢復預設外觀 |
+| 連接 | 連接或中斷 Claude Code 和 Antigravity，也能顯示 Codex 工作紀錄中的任務 |
 | 通知 | 任務結束時彈出提醒、系統通知、完成音效 |
 | 外觀 | 要顯示哪些內容（細節、狀態字、token 數，全關就是最小）、圖示風格、貓咪場景、底部漸層光、字級 |
 | 尺寸與外框 | 寬度、留白、行距、內凹、圓角、彈跳 |
 | 關於 | 版本、檢查更新、授權、結束 app |
+
+預設的「緊湊」模式會讓執行中的 Agent 圖示在窄條內原地旋轉。點擊瀏海展開額度，再點一次頂部或點擊外面即可收合。可左右滑動切換額度和執行中的任務。
+
+要接入 Antigravity 桌面版與 CLI，請在「連接 → Antigravity」按「連接」，再開一個新的 Antigravity 會話。兩者共用 `~/.gemini/config/hooks.json` 中的[官方 hooks](https://antigravity.google/docs/hooks)。小島會顯示各會話的思考、工具執行和結束狀態。
+
+Antigravity 額度面板會讀取已登入的 `agy` CLI 的[官方額度資料](https://antigravity.google/docs/cli/statusline/)，依模型群組顯示用量與重置時間。
 
 選單列圖示 →「結束」（⌘Q）可以關掉；要再打開就從「應用程式」或 Spotlight 開。app 在跑的時候再打開一次，會直接跳出設定。
 
@@ -85,8 +91,8 @@ Claude Code hook ──> island_hook.py（打包在 app 裡）──> ~/.claude/
 
 - **不會把任何東西傳出去。** 小島只讀你電腦上的檔案：Claude Code 的 hook 寫的狀態檔、Claude Code 的逐字稿、Codex 的工作紀錄，全部在本機處理。
 - **不花 token、不呼叫任何 AI。** 顯示的內容都是從上面那些檔案讀出來的。
-- **唯一會連網的是檢查更新**：每小時讀一次 GitHub Releases 上公開的更新清單（`appcast.xml`），不送出任何資料，設定 →「關於」可以關掉。
-- **會改動的檔案只有兩個**：你按「連接」時的 `~/.claude/settings.json`（只加小島自己的 hook，先備份），以及小島自己的設定 `~/.claude/tools/island/`。
+- 小島會向 GitHub Releases 檢查更新。Antigravity 的官方額度查詢由已登入的 CLI 處理，小島不會上傳本機任務紀錄。
+- 小島將設定和任務狀態存在 `~/.claude/tools/island/`。連接 Claude Code 或 Antigravity 時，會先備份既有的設定檔，再加入小島的 hook。
 
 ## 更新、移除與回報問題
 

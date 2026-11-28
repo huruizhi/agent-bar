@@ -76,15 +76,33 @@ final class DemoRunner: ObservableObject {
 
     func playTwo() {
         run(L("兩個任務", "Two tasks")) { [weak self] in
-            self?.schedule("demo", Self.flow, title: "Island redesign")
-            self?.schedule("demo-b", Self.flowB, title: "Research notes", offset: 0.6)
+            UsageMonitor.shared.applyDemo(dualSpin: true)
+            self?.schedule("demo-claude", Self.flow, title: "Claude · Island redesign")
+            self?.schedule("demo-codex", Self.flowB, title: "Codex · Research notes", offset: 0.6)
         }
+    }
+
+    func playUsageAlert() {
+        cancel()
+        removeFiles()
+        demoActive = false
+        UsageMonitor.shared.applyDemo(highUsageAlert: true)
+        now = L("用量預警（劉海 ⚠ 與額度條）", "Usage alert (notch ⚠ & quota bars)")
+    }
+
+    func playUnreadDone() {
+        cancel()
+        removeFiles()
+        demoActive = false
+        UsageMonitor.shared.applyDemo(unreadDone: true)
+        now = L("背景完成提醒（劉海綠點）", "Background done badge (green dot)")
     }
 
     // 收掉示範：清掉檔案，真的 session 恢復顯示
     func clear() {
         cancel()
         removeFiles()
+        UsageMonitor.shared.clearDemo()
         demoActive = false
         now = ""
     }
@@ -179,9 +197,15 @@ struct DemoView: View {
                 }
 
                 section(L("完整流程", "Full run")) {
-                    HStack(spacing: 8) {
-                        big(L("▶︎  一般任務（約 14 秒）", "▶︎  Typical task (about 14 s)")) { demo.playFlow() }
-                        big(L("▶︎  兩個任務（可滑動切換）", "▶︎  Two tasks (swipe to switch)")) { demo.playTwo() }
+                    VStack(spacing: 8) {
+                        HStack(spacing: 8) {
+                            big(L("▶︎  一般任務（圖示轉動）", "▶︎  Typical task (spinning icon)")) { demo.playFlow() }
+                            big(L("▶︎  雙 Agent 同時轉動", "▶︎  Dual agents spinning")) { demo.playTwo() }
+                        }
+                        HStack(spacing: 8) {
+                            big(L("⚠  高用量預警（78%）", "⚠  High usage alert (78%)")) { demo.playUsageAlert() }
+                            big(L("●  背景完成待查看提醒", "●  Background done reminder")) { demo.playUnreadDone() }
+                        }
                     }
                 }
 
@@ -198,11 +222,12 @@ struct DemoView: View {
                         Toggle(L("忙碌（光核轉快、集氣）", "Busy (faster orb, gathering particles)"), isOn: $demo.busy)
                         Toggle(L("按下後 3 秒才開始（先按下錄影）", "Start 3 seconds after clicking (time to start recording)"), isOn: $demo.delayStart)
                         Picker(L("圖示", "Icon"), selection: $store.t.iconStyle) {
+                            Text(L("旋轉圖示", "Spin")).tag("agent")
                             Text(L("光核", "Orb")).tag("orb")
                             Text(L("像素格", "Pixel")).tag("pixel")
                         }
                         .pickerStyle(.segmented)
-                        .frame(maxWidth: 260)
+                        .frame(maxWidth: 320)
                     }
                 }
 

@@ -1,0 +1,976 @@
+import AppKit
+import Foundation
+import SwiftUI
+
+// MARK: - Agent 品牌與旋轉圖示（參考 agent-island.dev/zh/#features）
+
+enum AgentBrand: String, CaseIterable, Identifiable {
+    case claude
+    case codex
+    case antigravity
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .claude: return "Claude"
+        case .codex: return "Codex"
+        case .antigravity: return "Antigravity"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .claude: return Color(.sRGB, red: 0.80, green: 0.47, blue: 0.36, opacity: 1)       // #CC785C
+        case .codex: return Color(.sRGB, red: 0.35, green: 0.66, blue: 0.94, opacity: 1)        // #5AA8F0
+        case .antigravity: return Color(.sRGB, red: 0.48, green: 0.55, blue: 1.00, opacity: 1)  // #7B8CFF
+        }
+    }
+
+    var nsColor: NSColor {
+        switch self {
+        case .claude: return NSColor(srgbRed: 0.80, green: 0.47, blue: 0.36, alpha: 1)
+        case .codex: return NSColor(srgbRed: 0.35, green: 0.66, blue: 0.94, alpha: 1)
+        case .antigravity: return NSColor(srgbRed: 0.48, green: 0.55, blue: 1.00, alpha: 1)
+        }
+    }
+
+    static func detect(id: String, title: String = "") -> AgentBrand {
+        let lower = (id + " " + title).lowercased()
+        if lower.contains("codex") { return .codex }
+        if lower.contains("antigravity") { return .antigravity }
+        return .claude
+    }
+}
+
+// 1:1 精確向量繪製各家 Agent 官方輪廓（24×24 viewBox 預先轉為 M/L/C/Z 路徑並快取，任意尺寸與旋轉角度皆銳利無鋸齒）：
+// - Claude：官方 12 芒非對稱手繪星芒（#CC785C）
+// - Codex：OpenAI 交織六瓣迴旋結（奇偶填充鏤空中心六邊形，#5AA8F0）
+// - Antigravity：官方流線拱翼 A 字絲帶標誌（#7B8CFF）
+enum AgentVectorPaths {
+    static let claude = parse(
+        "M4.714 15.956 L9.432 13.308 L9.511 13.078 L9.431 12.95 L9.201 12.95 L8.411 12.902 L5.716 12.829 L3.379 12.732 L1.114 12.61 L0.544 12.489 L0.009 11.785 L0.064 11.432 L0.544 11.111 L1.229 11.171 L2.747 11.275 L5.024 11.432 L6.675 11.53 L9.122 11.785 L9.511 11.785 L9.565 11.627 L9.432 11.53 L9.329 11.432 L6.973 9.836 L4.423 8.148 L3.087 7.176 L2.365 6.685 L2 6.223 L1.842 5.215 L2.498 4.493 L3.378 4.553 L3.602 4.614 L4.495 5.3 L6.401 6.776 L8.891 8.609 L9.255 8.913 L9.401 8.809 L9.419 8.737 L9.255 8.463 L7.901 6.017 L6.456 3.527 L5.812 2.495 L5.642 1.876 C5.578 1.638 5.543 1.393 5.539 1.147 L6.287 0.133 L6.7 0 L7.695 0.134 L8.115 0.498 L8.734 1.913 L9.735 4.14 L11.29 7.17 L11.745 8.068 L11.988 8.9 L12.078 9.155 L12.237 9.155 L12.237 9.01 L12.364 7.304 L12.601 5.209 L12.831 2.514 L12.911 1.754 L13.287 0.844 L14.034 0.352 L14.617 0.632 L15.097 1.317 L15.03 1.761 L14.744 3.612 L14.186 6.515 L13.821 8.457 L14.034 8.457 L14.277 8.215 L15.26 6.909 L16.912 4.845 L17.64 4.025 L18.49 3.121 L19.037 2.69 L20.069 2.69 L20.828 3.819 L20.488 4.985 L19.425 6.332 L18.545 7.474 L17.282 9.174 L16.492 10.534 L16.566 10.644 L16.754 10.624 L19.607 10.018 L21.149 9.738 L22.989 9.423 L23.821 9.811 L23.911 10.206 L23.584 11.013 L21.617 11.499 L19.31 11.961 L15.874 12.774 L15.831 12.804 L15.88 12.865 L17.428 13.011 L18.09 13.047 L19.71 13.047 L22.728 13.272 L23.518 13.794 L23.991 14.432 L23.911 14.917 L22.698 15.537 L21.058 15.148 L17.233 14.238 L15.923 13.909 L15.74 13.909 L15.74 14.019 L16.833 15.087 L18.836 16.897 L21.344 19.227 L21.471 19.805 L21.15 20.26 L20.81 20.211 L18.606 18.554 L17.756 17.807 L15.831 16.187 L15.704 16.187 L15.704 16.357 L16.147 17.006 L18.49 20.527 L18.612 21.607 L18.442 21.96 L17.835 22.173 L17.167 22.051 L15.795 20.127 L14.38 17.959 L13.239 16.016 L13.099 16.096 L12.425 23.35 L12.109 23.72 L11.381 24 L10.774 23.539 L10.452 22.792 L10.774 21.316 L11.162 19.392 L11.478 17.862 L11.763 15.962 L11.933 15.33 L11.921 15.288 L11.781 15.306 L10.349 17.273 L8.169 20.218 L6.445 22.063 L6.032 22.227 L5.316 21.857 L5.382 21.195 L5.783 20.606 L8.169 17.57 L9.608 15.688 L10.537 14.602 L10.531 14.444 L10.476 14.444 L4.138 18.56 L3.008 18.706 L2.523 18.25 L2.583 17.504 L2.814 17.261 L4.721 15.949 Z"
+    )
+
+    static let codex = parse(
+        "M22.282 9.821 C22.825 8.186 22.637 6.397 21.766 4.91 C20.457 2.632 17.826 1.46 15.256 2.01 C13.808 0.4 11.611 -0.317 9.492 0.131 C7.373 0.579 5.653 2.123 4.981 4.182 C3.293 4.528 1.836 5.585 0.983 7.082 C-0.34 9.357 -0.04 12.227 1.726 14.178 C1.181 15.812 1.367 17.602 2.237 19.089 C3.547 21.369 6.18 22.541 8.751 21.989 C9.895 23.277 11.538 24.01 13.26 24 C15.894 24.002 18.227 22.302 19.032 19.794 C20.719 19.447 22.176 18.391 23.029 16.894 C24.337 14.623 24.035 11.769 22.282 9.821 Z M13.26 22.429 C12.209 22.431 11.19 22.062 10.383 21.388 L10.525 21.308 L15.304 18.55 C15.546 18.408 15.695 18.149 15.696 17.869 L15.696 11.132 L17.716 12.3 C17.737 12.31 17.751 12.33 17.754 12.352 L17.754 17.935 C17.749 20.415 15.74 22.424 13.26 22.429 Z M3.599 18.304 C3.072 17.393 2.883 16.326 3.065 15.29 L3.207 15.375 L7.99 18.134 C8.231 18.275 8.529 18.275 8.77 18.134 L14.613 14.765 L14.613 17.097 C14.612 17.122 14.6 17.145 14.58 17.159 L9.74 19.95 C7.589 21.189 4.842 20.452 3.599 18.304 Z M2.341 7.896 C2.872 6.979 3.71 6.281 4.706 5.923 L4.706 11.6 C4.703 11.879 4.851 12.139 5.094 12.277 L10.909 15.631 L8.889 16.799 C8.866 16.811 8.84 16.811 8.818 16.799 L3.987 14.013 C1.841 12.769 1.105 10.023 2.341 7.872 Z M18.937 11.751 L13.104 8.364 L15.119 7.2 C15.141 7.188 15.168 7.188 15.19 7.2 L20.02 9.991 C21.528 10.861 22.398 12.523 22.253 14.258 C22.108 15.993 20.975 17.488 19.344 18.096 L19.344 12.418 C19.335 12.14 19.181 11.886 18.937 11.751 Z M20.948 8.728 L20.806 8.643 L16.032 5.861 C15.79 5.719 15.489 5.719 15.247 5.861 L9.409 9.23 L9.409 6.897 C9.406 6.873 9.417 6.85 9.437 6.836 L14.268 4.049 C15.779 3.179 17.657 3.26 19.088 4.258 C20.518 5.256 21.243 6.99 20.948 8.709 Z M8.306 12.863 L6.287 11.699 C6.266 11.687 6.252 11.666 6.248 11.643 L6.248 6.074 C6.251 4.33 7.26 2.745 8.84 2.005 C10.419 1.266 12.283 1.506 13.624 2.62 L13.482 2.701 L8.704 5.459 C8.462 5.601 8.313 5.86 8.311 6.14 Z M9.404 10.498 L12.006 8.998 L14.613 10.498 L14.613 13.497 L12.016 14.997 L9.409 13.497 Z"
+    )
+
+    static let antigravity = parse(
+        "M19.94 20.59 C21.03 21.41 22.67 20.86 21.17 19.36 C16.67 15 17.62 3 12.03 3 C6.44 3 7.39 15 2.89 19.36 C1.25 21 3.03 21.41 4.12 20.59 C8.35 17.73 8.07 12.68 12.03 12.68 C15.99 12.68 15.71 17.73 19.94 20.59 Z"
+    )
+
+    static func path(for brand: AgentBrand) -> CGPath {
+        switch brand {
+        case .claude: return claude
+        case .codex: return codex
+        case .antigravity: return antigravity
+        }
+    }
+
+    private static func parse(_ s: String) -> CGPath {
+        let p = CGMutablePath()
+        let sc = Scanner(string: s)
+        sc.charactersToBeSkipped = .whitespaces
+        func num() -> CGFloat { CGFloat(sc.scanDouble() ?? 0) }
+        while !sc.isAtEnd {
+            if sc.scanString("M") != nil {
+                p.move(to: CGPoint(x: num(), y: num()))
+            } else if sc.scanString("L") != nil {
+                p.addLine(to: CGPoint(x: num(), y: num()))
+            } else if sc.scanString("C") != nil {
+                let c1 = CGPoint(x: num(), y: num())
+                let c2 = CGPoint(x: num(), y: num())
+                let end = CGPoint(x: num(), y: num())
+                p.addCurve(to: end, control1: c1, control2: c2)
+            } else if sc.scanString("Z") != nil {
+                p.closeSubpath()
+            } else {
+                _ = sc.scanCharacter()
+            }
+        }
+        return p
+    }
+}
+
+struct AgentMarkView: View {
+    let brand: AgentBrand
+    let size: CGFloat
+    var tintOverride: Color? = nil
+
+    var body: some View {
+        let tint = tintOverride ?? brand.color
+        Canvas { g, sz in
+            let scale = min(sz.width, sz.height) / 24.0
+            var tr = CGAffineTransform(scaleX: scale, y: scale)
+            if let cg = AgentVectorPaths.path(for: brand).copy(using: &tr) {
+                g.fill(Path(cg), with: .color(tint), style: FillStyle(eoFill: true))
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+// 連續平滑旋轉控制器：保存累積角度，開始／停止旋轉時不會跳回 0 度
+final class SpinTracker {
+    var angle: Double = 0
+    var lastTime: Double = 0
+
+    func step(now: Double, spinning: Bool, speedDegPerSec: Double, reverse: Bool) -> Double {
+        if lastTime == 0 { lastTime = now }
+        let dt = now - lastTime
+        lastTime = now
+        if spinning, dt > 0, dt < 0.25 {
+            let dir: Double = reverse ? -1 : 1
+            angle = (angle + dir * speedDegPerSec * dt).truncatingRemainder(dividingBy: 360)
+        }
+        return angle
+    }
+}
+
+struct SpinningAgentIcon: View {
+    let brand: AgentBrand
+    let size: CGFloat
+    var spinning: Bool = false
+    var reverse: Bool = false
+    var phase: String = "idle"
+    var badge: WingBadge = .none
+    var usePhaseColor: Bool = false
+    @State private var tracker = SpinTracker()
+
+    enum WingBadge: Equatable {
+        case none
+        case done       // 任務剛完成（綠色小點）
+        case warning    // 用量預警或錯誤（橙紅小點）
+    }
+
+    private var tint: Color? {
+        if phase == "done" && usePhaseColor {
+            return Color(.sRGB, red: 0.45, green: 0.83, blue: 0.55, opacity: 1)
+        }
+        if phase == "error" || phase == "limit" {
+            return Color(.sRGB, red: 0.96, green: 0.36, blue: 0.36, opacity: 1)
+        }
+        return nil
+    }
+
+    var body: some View {
+        // 參考 agent-island.dev：3.8s 轉一圈（約 95°/s），越忙稍微加快
+        let baseSpeed = 95.0 + 55.0 * orbEnergy
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !spinning)) { ctx in
+            let deg = spinning
+                ? tracker.step(now: ctx.date.timeIntervalSinceReferenceDate,
+                               spinning: true, speedDegPerSec: baseSpeed, reverse: reverse)
+                : tracker.angle
+            ZStack(alignment: .bottomTrailing) {
+                AgentMarkView(brand: brand, size: size, tintOverride: tint)
+                    .rotationEffect(.degrees(deg))
+                    .shadow(color: (tint ?? brand.color).opacity(spinning ? 0.55 : 0.2), radius: spinning ? 4 : 1.5)
+                if badge != .none {
+                    Circle()
+                        .fill(badge == .done
+                              ? Color(.sRGB, red: 0.24, green: 0.84, blue: 0.55, opacity: 1)
+                              : Color(.sRGB, red: 0.96, green: 0.65, blue: 0.14, opacity: 1))
+                        .frame(width: max(5, size * 0.30), height: max(5, size * 0.30))
+                        .overlay(Circle().stroke(Color.black, lineWidth: 1.2))
+                        .offset(x: 1.5, y: 1.5)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .onChange(of: spinning) { _, now in
+            tracker.lastTime = Date.timeIntervalSinceReferenceDate
+            if !now { _ = tracker.step(now: Date.timeIntervalSinceReferenceDate, spinning: false, speedDegPerSec: 0, reverse: reverse) }
+        }
+    }
+}
+
+// MARK: - 用量與任務提醒資料模型
+
+struct UsageWindow: Equatable, Identifiable {
+    var id: String
+    var titleZh: String
+    var titleEn: String
+    var usedPercent: Double         // 0～100
+    var resetsAt: Date?             // 重置時間
+    var tokens: Int = 0             // 視窗內累計 token（沒有官方百分比時輔助參考）
+    var isEstimated: Bool = false   // 是否依本機 token 預算估算百分比
+    var quotaGroup: String? = nil
+
+    var title: String { L(titleZh, titleEn) }
+    var percentText: String { "\(Int(usedPercent.rounded()))%" }
+
+    var resetCompact: String {
+        guard let r = resetsAt else { return "" }
+        let sec = max(0, r.timeIntervalSinceNow)
+        if sec <= 0 { return "" }
+        if sec >= 86400 {
+            let d = Int((sec / 86400).rounded(.up))
+            return "\(d)d"
+        }
+        if sec >= 3600 {
+            let h = Int((sec / 3600).rounded(.up))
+            return "\(h)h"
+        }
+        let m = max(1, Int((sec / 60).rounded(.up)))
+        return "\(m)m"
+    }
+
+    var resetFull: String {
+        let c = resetCompact
+        if !c.isEmpty {
+            return isEstimated ? L("估算 · \(c) 後移出", "Estimate · Ages out in \(c)")
+                : L("\(c) 後重置", "Resets in \(c)")
+        }
+        if isEstimated { return L("本機用量估算", "Local usage estimate") }
+        if resetsAt != nil { return L("等待更新", "Awaiting update") }
+        return L("無重置時間", "Reset time unavailable")
+    }
+}
+
+struct ProviderSnapshot: Equatable, Identifiable {
+    var brand: AgentBrand
+    var available: Bool = false
+    var planTag: String = ""            // 例如 "MAX"、"PRO"、"LOCAL"
+    var windows: [UsageWindow] = []     // 5 小時、週視窗
+    var activeTasks: Int = 0            // 正在執行的任務數
+    var activePhase: String = "idle"
+    var unreadDone: String? = nil       // 剛在背景完成的任務摘要（使用者還沒查看）
+    var hasError: Bool = false
+    var lastActivity: Date = .distantPast
+
+    var id: String { brand.rawValue }
+    var isWorking: Bool { activeTasks > 0 }
+    var quotaGroups: [String] {
+        var groups: [String] = []
+        for window in windows {
+            if let group = window.quotaGroup, !groups.contains(group) { groups.append(group) }
+        }
+        return groups
+    }
+
+    // 劉海側翼優先顯示最緊迫（百分比最高）的那個視窗
+    var headlineWindow: UsageWindow? {
+        windows.max(by: { $0.usedPercent < $1.usedPercent }) ?? windows.first
+    }
+}
+
+func fmtCompactTokens(_ n: Int) -> String {
+    if n >= 1_000_000_000 { return String(format: "%.1fB", Double(n) / 1_000_000_000) }
+    if n >= 1_000_000 { return String(format: "%.1fM", Double(n) / 1_000_000) }
+    if n >= 1_000 { return String(format: "%.0fk", Double(n) / 1_000) }
+    return "\(n)"
+}
+
+// MARK: - UsageMonitor（讀 Codex rate_limits、Claude 會話統計與 Antigravity CLI 額度）
+
+final class UsageMonitor: ObservableObject {
+    static let shared = UsageMonitor()
+
+    @Published var providers: [AgentBrand: ProviderSnapshot] = [
+        .claude: ProviderSnapshot(brand: .claude),
+        .codex: ProviderSnapshot(brand: .codex),
+        .antigravity: ProviderSnapshot(brand: .antigravity),
+    ]
+    @Published var lastSynced: Date = Date()
+    @Published var demoOverride: Bool = false
+
+    private var scanTimer: Timer?
+    private let queue = DispatchQueue(label: "agent-island.usage", qos: .utility)
+    private var scanning = false
+    private var lastAntigravityQuotaAttempt = Date.distantPast
+    private var antigravityQuota: (snapshot: AntigravityQuota, received: Date)?
+    private var unreadSummaries: [AgentBrand: String] = [:]
+    private var seenPhases: [String: String] = [:]
+
+    // 沒有官方百分比欄位時，用可理解的預設視窗參考上限（5 小時 2M tokens、7 天 20M tokens）換算刻度條
+    private let est5hBudget = 2_000_000.0
+    private let est7dBudget = 20_000_000.0
+
+    func start() {
+        refreshFromDisk()
+        scanTimer = Timer.scheduledTimer(withTimeInterval: 12, repeats: true) { [weak self] _ in
+            self?.refreshFromDisk()
+        }
+    }
+
+    // 每次 StateModel.tick（0.15s）同步即時任務狀態：誰在跑、誰剛完成、誰出錯
+    func syncLiveSessions(trackers: [String: SessionTracker], hoveredOrExpanded: Bool) {
+        guard !demoOverride else { return }
+
+        var counts: [AgentBrand: Int] = [:]
+        var phases: [AgentBrand: String] = [:]
+        var errors: [AgentBrand: Bool] = [:]
+        var latestTs: [AgentBrand: Date] = [:]
+
+        for (id, t) in trackers {
+            let brand = AgentBrand.detect(id: id, title: t.state.title)
+            let p = t.state.phase
+            if t.state.ts > 0 {
+                let d = Date(timeIntervalSince1970: t.state.ts)
+                if d > (latestTs[brand] ?? .distantPast) { latestTs[brand] = d }
+            }
+
+            let prev = seenPhases[id]
+            seenPhases[id] = p
+            // 任務從工作中變成 done：記下「待查看提醒」，就算展開卡片 5 秒後縮回劉海，劉海翼仍亮綠點提醒使用者
+            if p == "done", let prev, !finishPhases.contains(prev) {
+                let summary = t.state.detail.isEmpty ? (t.state.title.isEmpty ? L("任務已完成", "Task finished") : t.state.title) : t.state.detail
+                if !hoveredOrExpanded {
+                    unreadSummaries[brand] = summary
+                }
+            }
+
+            if t.expanded && !finishPhases.contains(p) && p != "idle" {
+                counts[brand, default: 0] += 1
+                phases[brand] = p
+                // 同一個 Agent 開始新任務時，自動收掉上一次的完成綠點
+                unreadSummaries.removeValue(forKey: brand)
+            }
+            if t.expanded && (p == "error" || p == "limit") {
+                errors[brand] = true
+            }
+        }
+
+        for brand in AgentBrand.allCases {
+            guard var snap = providers[brand] else { continue }
+            let newCount = counts[brand] ?? 0
+            let newPhase = phases[brand] ?? "idle"
+            let newErr = errors[brand] ?? false
+            let unread = unreadSummaries[brand]
+            let act = max(snap.lastActivity, latestTs[brand] ?? .distantPast)
+            let avail = snap.available || newCount > 0 || unread != nil || latestTs[brand] != nil
+            if snap.activeTasks != newCount || snap.activePhase != newPhase
+                || snap.hasError != newErr || snap.unreadDone != unread
+                || snap.available != avail {
+                snap.activeTasks = newCount
+                snap.activePhase = newPhase
+                snap.hasError = newErr
+                snap.unreadDone = unread
+                snap.available = avail
+                snap.lastActivity = act
+                providers[brand] = snap
+            }
+        }
+    }
+
+    func acknowledgeReminders() {
+        guard !unreadSummaries.isEmpty else { return }
+        unreadSummaries.removeAll()
+        for brand in AgentBrand.allCases {
+            if var s = providers[brand], s.unreadDone != nil {
+                s.unreadDone = nil
+                providers[brand] = s
+            }
+        }
+    }
+
+    // 示範模式：展示高用量預警或雙側同時旋轉
+    func applyDemo(highUsageAlert: Bool = false, dualSpin: Bool = false, unreadDone: Bool = false) {
+        demoOverride = true
+        let now = Date()
+        var claude = ProviderSnapshot(
+            brand: .claude, available: true, planTag: "MAX",
+            windows: [
+                UsageWindow(id: "c-5h", titleZh: "5小時", titleEn: "5h window",
+                            usedPercent: highUsageAlert ? 78 : 22,
+                            resetsAt: now.addingTimeInterval(highUsageAlert ? 3600 : 4 * 3600), tokens: 412_000),
+                UsageWindow(id: "c-7d", titleZh: "週", titleEn: "Weekly",
+                            usedPercent: highUsageAlert ? 64 : 33,
+                            resetsAt: now.addingTimeInterval(18 * 3600), tokens: 3_820_000),
+            ],
+            activeTasks: dualSpin ? 1 : 0,
+            activePhase: dualSpin ? "working" : "idle",
+            unreadDone: unreadDone ? L("已完成重構並通過編譯測試", "Finished refactoring and passed build") : nil,
+            hasError: false,
+            lastActivity: now
+        )
+        let codex = ProviderSnapshot(
+            brand: .codex, available: true, planTag: "PRO",
+            windows: [
+                UsageWindow(id: "x-7d", titleZh: "週", titleEn: "Weekly",
+                            usedPercent: highUsageAlert ? 82 : 31,
+                            resetsAt: now.addingTimeInterval(highUsageAlert ? 2 * 3600 : 4 * 86400), tokens: 2_950_000),
+            ],
+            activeTasks: dualSpin ? 1 : 0,
+            activePhase: dualSpin ? "running" : "idle",
+            unreadDone: nil,
+            hasError: false,
+            lastActivity: now.addingTimeInterval(-10)
+        )
+        if unreadDone { claude.activeTasks = 0 }
+        providers[.claude] = claude
+        providers[.codex] = codex
+        lastSynced = now
+    }
+
+    func clearDemo() {
+        guard demoOverride else { return }
+        demoOverride = false
+        refreshFromDisk()
+    }
+
+    // 挑出劉海左右兩翼要顯示的兩個 Agent（優先：正在跑任務 > 有未讀完成／錯誤 > 最近活躍 > 已安裝）
+    var wingPair: (left: ProviderSnapshot?, right: ProviderSnapshot?) {
+        let now = Date()
+        let ordered = AgentBrand.allCases.compactMap { providers[$0] }.filter(\.available).sorted { a, b in
+            func score(_ s: ProviderSnapshot) -> Double {
+                var v = 0.0
+                if s.isWorking { v += 1_000_000 }
+                if s.hasError { v += 500_000 }
+                if s.unreadDone != nil { v += 250_000 }
+                if !s.windows.isEmpty { v += 50_000 }
+                if s.available { v += 10_000 }
+                v += max(0, 1000 - now.timeIntervalSince(s.lastActivity) / 3600)
+                return v
+            }
+            let aScore = score(a), bScore = score(b)
+            return aScore == bScore ? a.id < b.id : aScore > bScore
+        }
+        // 保持品牌左右習慣：Claude / Antigravity 優先放左邊，Codex 優先放右邊
+        let first = ordered.first, second = ordered.dropFirst().first
+        return first?.brand == .codex ? (second, first) : (first, second)
+    }
+
+    var displayedProviders: [ProviderSnapshot] {
+        let pair = wingPair
+        return [pair.left, pair.right].compactMap { $0 }
+    }
+
+    var anyWorking: Bool { displayedProviders.contains { $0.isWorking } }
+    var anyUnreadDone: String? {
+        for provider in displayedProviders {
+            if let s = provider.unreadDone { return "\(provider.brand.name)：\(s)" }
+        }
+        return nil
+    }
+    func anyWarning(threshold: Double) -> Bool {
+        displayedProviders.contains { s in
+            s.hasError || s.windows.contains { $0.usedPercent >= threshold }
+        }
+    }
+
+    // MARK: - 背景掃描本機檔案
+
+    func refreshFromDisk() {
+        guard !scanning, !demoOverride else { return }
+        refreshAntigravityQuota()
+        scanning = true
+        queue.async { [weak self] in
+            guard let self else { return }
+            let now = Date()
+            let codexRes = Self.scanCodex(now: now)
+            let claudeRes = Self.scanClaude(now: now, b5h: self.est5hBudget, b7d: self.est7dBudget)
+
+            DispatchQueue.main.async {
+                self.scanning = false
+                guard !self.demoOverride else { return }
+                self.merge(codexRes, for: .codex)
+                self.merge(claudeRes, for: .claude)
+                self.lastSynced = now
+            }
+        }
+    }
+
+    private func merge(_ scanned: ScannedProvider, for brand: AgentBrand) {
+        var cur = providers[brand] ?? ProviderSnapshot(brand: brand)
+        cur.available = scanned.available || cur.activeTasks > 0 || cur.unreadDone != nil
+        cur.planTag = scanned.planTag
+        cur.windows = scanned.windows
+        if scanned.lastActivity > cur.lastActivity { cur.lastActivity = scanned.lastActivity }
+        providers[brand] = cur
+    }
+
+    private struct ScannedProvider {
+        var available: Bool
+        var planTag: String
+        var windows: [UsageWindow]
+        var lastActivity: Date
+    }
+
+    // 1. Codex：直接讀 rollout-*.jsonl 裡最新的 token_count.rate_limits（官方百分比＋重置時間）
+    private static func scanCodex(now: Date) -> ScannedProvider {
+        let root = NSHomeDirectory() + "/.codex/sessions"
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: root),
+              let e = fm.enumerator(at: URL(fileURLWithPath: root),
+                                    includingPropertiesForKeys: [.contentModificationDateKey],
+                                    options: [.skipsHiddenFiles]) else {
+            return ScannedProvider(available: false, planTag: "", windows: [], lastActivity: .distantPast)
+        }
+        var recent: [(path: String, mod: Date)] = []
+        for case let url as URL in e {
+            let name = url.lastPathComponent
+            guard name.hasPrefix("rollout-"), name.hasSuffix(".jsonl"),
+                  let mod = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                  now.timeIntervalSince(mod) < 7 * 86400 else { continue }
+            recent.append((url.path, mod))
+        }
+        recent.sort { $0.mod > $1.mod }
+        let latestAct = recent.first?.mod ?? .distantPast
+
+        for item in recent.prefix(6) {
+            guard let fh = FileHandle(forReadingAtPath: item.path) else { continue }
+            defer { try? fh.close() }
+            guard let size = try? fh.seekToEnd() else { continue }
+            try? fh.seek(toOffset: size > 180_000 ? size - 180_000 : 0)
+            guard let data = try? fh.readToEnd() else { continue }
+            for line in String(decoding: data, as: UTF8.self).split(separator: "\n").reversed() {
+                guard line.contains("\"rate_limits\""),
+                      let d = line.data(using: .utf8),
+                      let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                      let payload = obj["payload"] as? [String: Any],
+                      let rl = payload["rate_limits"] as? [String: Any] else { continue }
+                let planRaw = (rl["plan_type"] as? String ?? "").uppercased()
+                let plan = planRaw == "PROLITE" ? "PRO" : planRaw
+                let totalTok = (((payload["info"] as? [String: Any])?["total_token_usage"] as? [String: Any])?["total_tokens"] as? Int) ?? 0
+                var wins: [(minutes: Int, window: UsageWindow)] = []
+                for key in ["primary", "secondary"] {
+                    guard let w = rl[key] as? [String: Any],
+                          let pct = (w["used_percent"] as? Double) ?? (w["used_percent"] as? Int).map(Double.init) else { continue }
+                    let mins = w["window_minutes"] as? Int ?? 10080
+                    let resetTs = (w["resets_at"] as? Double) ?? (w["resets_at"] as? Int).map(Double.init)
+                    let resetDate = resetTs.map { Date(timeIntervalSince1970: $0) }
+                    let isShort = mins <= 360
+                    wins.append((mins, UsageWindow(
+                        id: "codex-\(key)",
+                        titleZh: isShort ? "5小時" : "週",
+                        titleEn: isShort ? "5h window" : "Weekly",
+                        usedPercent: min(100, max(0, pct)),
+                        resetsAt: resetDate,
+                        tokens: totalTok,
+                        isEstimated: false
+                    )))
+                }
+                if !wins.isEmpty {
+                    return ScannedProvider(available: true, planTag: plan,
+                                           windows: wins.sorted { $0.minutes < $1.minutes }.map(\.window),
+                                           lastActivity: latestAct)
+                }
+            }
+        }
+        return ScannedProvider(available: true, planTag: "", windows: [], lastActivity: latestAct)
+    }
+
+    // 2. Claude Code：統計 ~/.claude/projects 內最近 5 小時與 7 天的本機對話用量
+    private static func scanClaude(now: Date, b5h: Double, b7d: Double) -> ScannedProvider {
+        let root = NSHomeDirectory() + "/.claude"
+        let fm = FileManager.default
+        let projRoot = root + "/projects"
+        guard fm.fileExists(atPath: projRoot) else {
+            return ScannedProvider(available: false, planTag: "", windows: [], lastActivity: .distantPast)
+        }
+        var tok5h = 0, tok7d = 0
+        var earliest5h: Date? = nil
+        var latestAct: Date = .distantPast
+        var hitLimit5h = false
+        var foundUsage = false
+
+        if let e = fm.enumerator(at: URL(fileURLWithPath: projRoot),
+                                 includingPropertiesForKeys: [.contentModificationDateKey],
+                                 options: [.skipsHiddenFiles]) {
+            for case let url as URL in e where url.pathExtension == "jsonl" {
+                guard let mod = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                      now.timeIntervalSince(mod) < 7 * 86400 else { continue }
+                if mod > latestAct { latestAct = mod }
+                guard let fh = FileHandle(forReadingAtPath: url.path) else { continue }
+                defer { try? fh.close() }
+                guard let size = try? fh.seekToEnd() else { continue }
+                try? fh.seek(toOffset: size > 500_000 ? size - 500_000 : 0)
+                guard let data = try? fh.readToEnd() else { continue }
+                for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
+                    guard line.contains("\"assistant\""),
+                          let d = line.data(using: .utf8),
+                          let rec = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                          rec["type"] as? String == "assistant" else { continue }
+                    let ts = isoFrac.date(from: rec["timestamp"] as? String ?? "") ?? mod
+                    let age = now.timeIntervalSince(ts)
+                    guard age < 7 * 86400 else { continue }
+                    if rec["isApiErrorMessage"] as? Bool == true, rec["error"] as? String == "rate_limit", age < 5 * 3600 {
+                        hitLimit5h = true
+                    }
+                    let u = (rec["message"] as? [String: Any])?["usage"] as? [String: Any] ?? [:]
+                    guard !u.isEmpty else { continue }
+                    foundUsage = true
+                    // 計入輸出與新建快取／輸入（快取命中權重折算 10%，避免單次大 context 把估算灌爆）
+                    let t = (u["output_tokens"] as? Int ?? 0) * 4
+                        + (u["input_tokens"] as? Int ?? 0)
+                        + (u["cache_creation_input_tokens"] as? Int ?? 0) / 2
+                        + (u["cache_read_input_tokens"] as? Int ?? 0) / 10
+                    tok7d += t
+                    if age < 5 * 3600 {
+                        tok5h += t
+                        if earliest5h == nil || ts < earliest5h! { earliest5h = ts }
+                    }
+                }
+            }
+        }
+        let reset5h = earliest5h.map { $0.addingTimeInterval(5 * 3600) }
+        let p5 = hitLimit5h ? 100 : min(99, (Double(tok5h) / b5h * 100).rounded())
+        let p7 = min(99, (Double(tok7d) / b7d * 100).rounded())
+        return ScannedProvider(
+            available: true,
+            planTag: "",
+            windows: foundUsage || hitLimit5h ? [
+                UsageWindow(id: "claude-5h", titleZh: "5小時", titleEn: "5h window",
+                            usedPercent: p5, resetsAt: reset5h, tokens: tok5h, isEstimated: true),
+                UsageWindow(id: "claude-7d", titleZh: "週", titleEn: "Weekly",
+                            usedPercent: p7, resetsAt: nil, tokens: tok7d, isEstimated: true),
+            ] : [],
+            lastActivity: latestAct
+        )
+    }
+
+    // Antigravity exposes account quotas through its documented CLI status-line payload.
+    private struct AntigravityQuota: Decodable {
+        struct Bucket: Decodable {
+            let remainingFraction: Double
+            let resetTime: String?
+        }
+
+        let plan: String
+        let buckets: [String: Bucket]
+
+        func windows(at now: Date) -> [UsageWindow] {
+            let formatter = ISO8601DateFormatter()
+            return [("gemini", "Gemini"), ("3p", "Claude / GPT")].flatMap { key, group in
+                [("5h", "5小時", "5h window"), ("weekly", "週", "Weekly")].compactMap { period, zh, en in
+                    let id = "\(key)-\(period)"
+                    guard let bucket = buckets[id], (0...1).contains(bucket.remainingFraction) else { return nil }
+                    let reset = bucket.resetTime.flatMap { isoFrac.date(from: $0) ?? formatter.date(from: $0) }
+                    if let reset, reset <= now { return nil }
+                    return UsageWindow(id: id, titleZh: zh, titleEn: en,
+                                       usedPercent: (1 - bucket.remainingFraction) * 100,
+                                       resetsAt: reset, quotaGroup: group)
+                }
+            }
+        }
+    }
+
+    private func refreshAntigravityQuota() {
+        let now = Date()
+        let home = NSHomeDirectory()
+        let found = ["antigravity", "antigravity-cli"].contains {
+            FileManager.default.fileExists(atPath: "\(home)/.gemini/\($0)")
+        }
+        applyAntigravityQuota(available: found, now: now)
+        guard found, now.timeIntervalSince(lastAntigravityQuotaAttempt) >= 180 else { return }
+        lastAntigravityQuotaAttempt = now
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let snapshot = Self.fetchAntigravityQuota()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                let received = Date()
+                if let snapshot {
+                    self.antigravityQuota = (snapshot, received)
+                    if !self.demoOverride { self.applyAntigravityQuota(available: true, now: received) }
+                }
+            }
+        }
+    }
+
+    private func applyAntigravityQuota(available: Bool, now: Date) {
+        let current = antigravityQuota.flatMap { entry in
+            now.timeIntervalSince(entry.received) < 360 ? entry.snapshot : nil
+        }
+        let scanned = ScannedProvider(available: available, planTag: current?.plan ?? "",
+                                      windows: current?.windows(at: now) ?? [], lastActivity: .distantPast)
+        let existing = providers[.antigravity]
+        if existing?.planTag != scanned.planTag || existing?.windows != scanned.windows
+            || (available && existing?.available != true) {
+            merge(scanned, for: .antigravity)
+        }
+    }
+
+    private static func fetchAntigravityQuota() -> AntigravityQuota? {
+        guard let script = Bundle.main.url(forResource: "antigravity_quota", withExtension: "py", subdirectory: "hook") else {
+            return nil
+        }
+        let home = NSHomeDirectory()
+        let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
+        let candidates = ["\(home)/.local/bin/agy", "\(home)/.gemini/antigravity-cli/bin/agy",
+                          "/opt/homebrew/bin/agy", "/usr/local/bin/agy"]
+            + path.split(separator: ":").filter { $0.hasPrefix("/") }.map { "\($0)/agy" }
+        guard let agy = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return nil }
+
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        process.arguments = [script.path, "fetch", agy]
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return nil }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { return nil }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try? decoder.decode(AntigravityQuota.self, from: data)
+    }
+}
+
+// MARK: - 劉海常駐側翼視圖（Compact Notch Wings，參考 agent-island.dev/zh/#features）
+
+struct NotchWingPill: View {
+    let snap: ProviderSnapshot
+    let isLeft: Bool
+    let showText: Bool
+    let spinOnWork: Bool
+    let showDoneBadge: Bool
+    let warnThreshold: Double
+
+    private var badge: SpinningAgentIcon.WingBadge {
+        if snap.hasError || (snap.headlineWindow?.usedPercent ?? 0) >= warnThreshold { return .warning }
+        if showDoneBadge && snap.unreadDone != nil && !snap.isWorking { return .done }
+        return .none
+    }
+
+    private var isWarning: Bool {
+        snap.hasError || (snap.headlineWindow?.usedPercent ?? 0) >= warnThreshold
+    }
+
+    var body: some View {
+        let warnColor = Color(.sRGB, red: 0.96, green: 0.65, blue: 0.14, opacity: 1)
+        let pctColor = isWarning ? warnColor : snap.brand.color
+
+        HStack(spacing: 5.5) {
+            if isLeft { icon }
+            if showText, let window = snap.headlineWindow {
+                wingLabel(window, color: pctColor)
+                    // 從靠圖示那一側長出來：縮放＋淡入＋去模糊
+                    .transition(.asymmetric(
+                        insertion: .scale(scale: 0.4, anchor: isLeft ? .leading : .trailing)
+                            .combined(with: .opacity).combined(with: .blurOut(4)),
+                        removal: .scale(scale: 0.6, anchor: isLeft ? .leading : .trailing)
+                            .combined(with: .opacity)
+                            .animation(.easeIn(duration: 0.12))))
+            }
+            if !isLeft { icon }
+        }
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(snap.brand.name)
+    }
+
+    private var icon: some View {
+        SpinningAgentIcon(brand: snap.brand, size: 15.5,
+                          spinning: spinOnWork && snap.isWorking, reverse: !isLeft,
+                          phase: snap.activePhase, badge: badge)
+    }
+
+    private func wingLabel(_ window: UsageWindow, color: Color) -> some View {
+        let percent = Text(window.percentText).foregroundColor(color)
+        let reset = window.resetCompact
+        return HStack(spacing: 3) {
+            if isLeft { percent }
+            if !reset.isEmpty {
+                if isLeft { Text("·").foregroundColor(.white.opacity(0.36)) }
+                Text(reset).foregroundColor(.white.opacity(0.72))
+                if !isLeft { Text("·").foregroundColor(.white.opacity(0.36)) }
+            }
+            if !isLeft { percent }
+        }
+        .font(.system(size: 11, weight: .semibold, design: .rounded))
+        .monospacedDigit()
+        .lineLimit(1)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 2)
+        .background(.white.opacity(0.07), in: Capsule())
+    }
+}
+
+// 劉海底邊細光條：任務執行中泛藍青光、待查看完成泛綠光、用量預警／錯誤泛橙紅光
+struct NotchEdgeGlow: View {
+    enum Mode: Equatable {
+        case off, working, doneUnread, warning
+    }
+    let mode: Mode
+
+    private var color: Color {
+        switch mode {
+        case .off: return .clear
+        case .working: return Color(.sRGB, red: 0.26, green: 0.78, blue: 0.92, opacity: 1)
+        case .doneUnread: return Color(.sRGB, red: 0.24, green: 0.84, blue: 0.55, opacity: 1)
+        case .warning: return Color(.sRGB, red: 0.96, green: 0.42, blue: 0.28, opacity: 1)
+        }
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 15, paused: mode == .off)) { ctx in
+            let pulse = mode == .off ? 0 : 0.62 + 0.38 * (0.5 + 0.5 * sin(ctx.date.timeIntervalSinceReferenceDate * 2.4))
+            Capsule()
+                .fill(LinearGradient(colors: [.clear, color.opacity(0.95 * pulse), .clear],
+                                     startPoint: .leading, endPoint: .trailing))
+                .frame(height: 2.2)
+                .blur(radius: 2.2)
+                .opacity(mode == .off ? 0 : 1)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: - 展開態「額度與任務看板」（參考 agent-island.dev/zh/#features「額度」分頁梳狀刻度條）
+
+struct CombMeterView: View {
+    let percent: Double
+    let color: Color
+    var warnThreshold: Double = 75
+    var ticks: Int = 28
+
+    private var activeColor: Color {
+        if percent >= 90 { return Color(.sRGB, red: 0.96, green: 0.36, blue: 0.36, opacity: 1) }
+        if percent >= warnThreshold { return Color(.sRGB, red: 0.96, green: 0.65, blue: 0.14, opacity: 1) }
+        return color
+    }
+
+    var body: some View {
+        let lit = Int((min(100, max(0, percent)) / 100.0 * Double(ticks)).rounded())
+        HStack(spacing: 2.2) {
+            ForEach(0..<ticks, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 1.4, style: .continuous)
+                    .fill(i < lit ? activeColor : Color.white.opacity(0.11))
+                    .frame(maxWidth: 4.2, minHeight: 14, maxHeight: 14)
+            }
+        }
+        .frame(height: 14)
+    }
+}
+
+struct UsageDashboardView: View {
+    let providers: [ProviderSnapshot]
+    let unreadSummary: String?
+    let syncedAt: Date
+    let warnThreshold: Double
+    let spinOnWork: Bool
+    let onOpenSettings: () -> Void
+
+    private var syncText: String {
+        let minutes = Int(max(0, Date().timeIntervalSince(syncedAt)) / 60)
+        if minutes == 0 { return L("剛剛同步", "Synced just now") }
+        return L("已同步 \(minutes) 分鐘前", "Synced \(minutes)m ago")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            if let unreadSummary {
+                Label(L("已完成 · ", "Finished · ") + unreadSummary, systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.88))
+                    .lineLimit(1)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 7))
+            }
+
+            if providers.isEmpty {
+                Text(L("等待 Agent 連線", "Waiting for agents"))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.6))
+            } else {
+                HStack(alignment: .top, spacing: 16) {
+                    ForEach(providers) { provider in
+                        providerColumn(provider)
+                    }
+                }
+            }
+
+            Rectangle()
+                .fill(.white.opacity(0.08))
+                .frame(height: 1)
+
+            HStack(spacing: 7) {
+                Button(action: onOpenSettings) {
+                    Label(L("設定", "Settings"), systemImage: "gearshape.fill")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.60))
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Circle()
+                    .fill(Color(red: 0.24, green: 0.84, blue: 0.55))
+                    .frame(width: 5, height: 5)
+                Text(syncText)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.white.opacity(0.48))
+            }
+        }
+    }
+
+    private func providerColumn(_ provider: ProviderSnapshot) -> some View {
+        let windows = Array(provider.windows.prefix(2))
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 6) {
+                SpinningAgentIcon(brand: provider.brand, size: 13,
+                                  spinning: spinOnWork && provider.isWorking)
+                Text(provider.brand.name)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.94))
+                    .lineLimit(1)
+                if !provider.planTag.isEmpty {
+                    Text(provider.planTag)
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.62))
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                        .lineLimit(1)
+                }
+            }
+
+            if windows.isEmpty {
+                Text(L("等待額度資料", "Waiting for quota data"))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.white.opacity(0.45))
+                    .frame(minHeight: 52, alignment: .topLeading)
+            } else if provider.quotaGroups.isEmpty {
+                quotaRow(windows, brand: provider.brand)
+            } else {
+                ForEach(provider.quotaGroups, id: \.self) { group in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(group)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.70))
+                        quotaRow(provider.windows.filter { $0.quotaGroup == group }, brand: provider.brand)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private func quotaRow(_ windows: [UsageWindow], brand: AgentBrand) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            ForEach(windows) { window in
+                quotaWindow(window, brand: brand, ticks: windows.count == 1 ? 36 : 18)
+            }
+        }
+    }
+
+    private func quotaWindow(_ window: UsageWindow, brand: AgentBrand, ticks: Int) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(window.title)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.62))
+                Spacer(minLength: 2)
+                Text(window.percentText)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.95))
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.70)
+            CombMeterView(percent: window.usedPercent, color: brand.color,
+                          warnThreshold: warnThreshold, ticks: ticks)
+            Text(window.resetFull)
+                .font(.system(size: 10))
+                .foregroundStyle(.white.opacity(0.48))
+                .lineLimit(1)
+                .minimumScaleFactor(0.76)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}

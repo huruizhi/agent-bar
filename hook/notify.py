@@ -40,7 +40,7 @@ def _english():
             lang = json.load(fh).get("language", "auto")
     except Exception:
         lang = "auto"
-    if lang in ("zh", "en"):
+    if lang in ("zh", "zh-Hans", "zh-Hant", "en"):
         return lang == "en"
     try:
         out = subprocess.run(["defaults", "read", "-g", "AppleLanguages"], capture_output=True, text=True, timeout=3).stdout

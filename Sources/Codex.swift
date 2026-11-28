@@ -201,11 +201,13 @@ final class CodexWatcher {
         s.removeValue(forKey: "id")
         s["project"] = t.project
         s["title"] = "Codex · " + (t.title.isEmpty ? t.project : t.title)
+        s["source"] = "codex"
         s["task"] = ""
         s["ts"] = Date().timeIntervalSince1970
         guard let d = try? JSONSerialization.data(withJSONObject: s) else { return }
         try? FileManager.default.createDirectory(atPath: sessionsDir, withIntermediateDirectories: true)
         try? d.write(to: URL(fileURLWithPath: sessionsDir + "/\(id).json"), options: .atomic)
+        UsageMonitor.shared.refreshFromDisk()
     }
 
     // 完成時的系統通知和音效：跟 Claude Code 共用打包在 app 裡的 notify.py

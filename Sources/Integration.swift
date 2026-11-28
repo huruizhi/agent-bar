@@ -1,6 +1,49 @@
 import AppKit
 import Foundation
 
+enum AntigravityLink {
+    enum Action: String, Sendable {
+        case status, install, uninstall
+    }
+
+    enum Status: String, Sendable {
+        case connected, disconnected, disabled, outdated
+    }
+
+    private enum LinkError: LocalizedError {
+        case missingHook, invalidResult(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .missingHook:
+                return L("找不到 Antigravity hook 腳本。", "The Antigravity hook script is missing.")
+            case .invalidResult(let result):
+                return result.isEmpty ? L("無法讀取 Antigravity 連接狀態。", "Couldn't read the Antigravity connection status.") : result
+            }
+        }
+    }
+
+    static func run(_ action: Action) throws -> Status {
+        guard let script = Bundle.main.url(forResource: "antigravity_hook", withExtension: "py", subdirectory: "hook") else {
+            throw LinkError.missingHook
+        }
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        process.arguments = [script.path, action.rawValue]
+        process.standardOutput = output
+        process.standardError = output
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        let result = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard process.terminationStatus == 0, let status = Status(rawValue: result) else {
+            throw LinkError.invalidResult(result)
+        }
+        return status
+    }
+}
+
 // 連接 Claude Code：在 ~/.claude/settings.json 加上小島的 hook（hook 程式打包在 app 裡）。
 // 只加、只移除自己的那幾條（辨認方式：指令裡有 island_hook.py），不動使用者其他的設定；寫入前先備份。
 enum ClaudeCodeLink {

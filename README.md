@@ -60,12 +60,18 @@ Menu bar cat icon → **Settings…** (⌘,):
 
 | Page | What's there |
 | --- | --- |
-| General | Language (Auto / 中文 / English), launch at login, display mode (auto / always / on hover), multiple displays, move aside on hover, auto-pause when nothing happens after sending, reset appearance |
-| Connections | Connect / disconnect Claude Code; also show Codex tasks (reads Codex's own logs, no setup) |
+| General | Language (Auto / 中文(简) / 中文(繁) / English), launch at login, display mode (compact / auto / always / on hover), multiple displays, move aside on hover, auto-pause when nothing happens after sending, reset appearance |
+| Connections | Connect or disconnect Claude Code and Antigravity, or show Codex tasks from its local logs |
 | Notifications | Pop up when a task ends, system notifications, done sound |
 | Appearance | What to show (detail, state text, token count; turn all off for the smallest island), icon style, cat scene, bottom glow, font sizes |
 | Size & Frame | Width, padding, line spacing, notch curve, corner radius, bounce |
 | About | Version, check for updates, licenses, quit |
+
+In the default **Compact** display mode, agent icons spin in place in a narrow strip while tasks run. Click the notch to open quotas, then click its top again or click outside to close. Swipe between quotas and active tasks.
+
+To connect the Antigravity desktop app and CLI, choose **Connections → Antigravity → Connect**, then start a new Antigravity conversation. Both clients load the same [official hooks](https://antigravity.google/docs/hooks) from `~/.gemini/config/hooks.json`. Agent Island displays model activity, tool activity, and the final status for each conversation.
+
+The Antigravity quota panel reads the signed-in `agy` CLI's [official quota data](https://antigravity.google/docs/cli/statusline/). It shows usage and reset times by model group when the CLI returns them.
 
 Menu bar icon → **Quit** (⌘Q) closes it; open it again from Applications or Spotlight. Opening the app again while it's running brings up Settings.
 
@@ -85,8 +91,8 @@ Claude Code hook ──> island_hook.py (bundled in the app) ──> ~/.claude/t
 
 - **Nothing leaves your Mac.** The island only reads local files: the state files written by the Claude Code hook, Claude Code's transcripts and Codex's logs. Everything is processed on your machine.
 - **No tokens spent, no AI calls.** Everything it shows comes from the files above.
-- **The only network access is the update check**: once an hour it reads the public update list (`appcast.xml`) from GitHub Releases and sends nothing. You can turn it off in Settings → About.
-- **Only two places are ever modified**: `~/.claude/settings.json` when you click Connect (it only adds the island's own hooks, after a backup), and the island's own settings in `~/.claude/tools/island/`.
+- Agent Island checks GitHub Releases for updates. The signed-in Antigravity CLI handles requests for official Antigravity quota. The island does not send your local task history.
+- The island stores its settings and task states in `~/.claude/tools/island/`. Connecting Claude Code or Antigravity adds the island's hooks to that client's settings and backs up any existing settings file before changing it.
 
 ## Update, uninstall and report issues
 
