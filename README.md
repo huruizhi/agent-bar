@@ -97,9 +97,9 @@ First-use checklist:
 ```sh
 ./build.sh                           # DEV build: compile, verify signature, install to /Applications, relaunch
 ./scripts/bundle.sh build/"Agent Bar.app"   # Release-mode bundle without installing
-./release.sh 1.1.0 "Release notes"   # Universal binary, Sparkle EdDSA signature, appcast.xml, GitHub Release
+./release.sh 1.1.0 "Release notes"   # Universal binary, zip archive, git tag, and GitHub Release
 ```
 
 ## License
 
-Released under the [MIT License](LICENSE). Third-party notices (including Sparkle) are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Released under the [MIT License](LICENSE). Third-party notices are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

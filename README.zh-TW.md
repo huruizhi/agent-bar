@@ -97,7 +97,7 @@ cd agent-island
 ```sh
 ./build.sh                           # 開發版：編譯、驗證簽名、安裝至 /Applications 並重開
 ./scripts/bundle.sh build/"Agent Bar.app"   # 正式版打包驗證（不安裝）
-./release.sh 1.1.0 "版本更新說明"     # 雙架構打包、Sparkle EdDSA 簽名、產生 appcast.xml 並發佈 GitHub Release
+./release.sh 1.1.0 "版本更新說明"     # 雙架構打包、建立壓縮檔、打 tag 並發佈 GitHub Release
 ```
 
 ## 授權
