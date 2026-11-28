@@ -251,7 +251,7 @@ struct UsageWindow: Codable, Equatable, Identifiable {
                 : L("\(c) 後重置", "Resets in \(c)")
         }
         if isEstimated { return L("本機用量估算", "Local usage estimate") }
-        if resetsAt != nil { return L("等待更新", "Awaiting update") }
+        if resetsAt != nil { return L("已重置 · 等待同步", "Reset · Syncing") }
         return L("無重置時間", "Reset time unavailable")
     }
 }
@@ -369,9 +369,11 @@ final class UsageMonitor: ObservableObject {
     func start() {
         loadQuotaCache()
         refreshFromDisk()
-        scanTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+        let t = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             self?.refreshFromDisk()
         }
+        t.tolerance = 5.0
+        scanTimer = t
     }
 
     private func loadQuotaCache() {
@@ -391,16 +393,23 @@ final class UsageMonitor: ObservableObject {
         for brand in AgentBrand.allCases {
             guard let entry = cache.providers[brand.rawValue] else { continue }
             var snap = providers[brand] ?? ProviderSnapshot(brand: brand)
-            let validWindows = entry.windows.filter { $0.resetsAt == nil || $0.resetsAt! > now }
+            let normalizedWindows: [UsageWindow] = entry.windows.map { w in
+                if let r = w.resetsAt, r <= now {
+                    var copy = w
+                    copy.usedPercent = 0
+                    return copy
+                }
+                return w
+            }
             if brand == .antigravity, let ag = antigravityQuota {
                 snap.available = true
                 snap.planTag = Self.normalizePlanTag(ag.snapshot.plan.isEmpty ? entry.planTag : ag.snapshot.plan)
                 snap.windows = ag.snapshot.windows(at: now)
                 snap.quotaUpdatedAt = ag.received
-            } else if !validWindows.isEmpty || entry.available {
+            } else if !normalizedWindows.isEmpty || entry.available {
                 snap.available = entry.available
                 snap.planTag = Self.normalizePlanTag(entry.planTag)
-                snap.windows = validWindows
+                snap.windows = normalizedWindows
                 snap.quotaUpdatedAt = entry.quotaUpdatedAt
             }
             snap.lastActivity = max(snap.lastActivity, entry.lastActivity)
@@ -476,6 +485,9 @@ final class UsageMonitor: ObservableObject {
             if t.expanded && (p == "error" || p == "limit") {
                 errors[brand] = true
             }
+        }
+        if seenPhases.count > trackers.count {
+            seenPhases = seenPhases.filter { trackers[$0.key] != nil }
         }
 
         for brand in AgentBrand.allCases {
@@ -639,83 +651,135 @@ final class UsageMonitor: ObservableObject {
         var quotaRefreshFailed = false
     }
 
-    // 1. Codex：直接讀 rollout-*.jsonl 裡最新的 token_count.rate_limits（官方百分比＋重置時間）
+    private struct CodexCachedFile {
+        let mod: Date
+        let size: Int
+        let snapshot: ScannedProvider?
+    }
+    private static var codexScanCache: [String: CodexCachedFile] = [:]
+
+    private struct ClaudeCachedRecord {
+        let ts: Date
+        let tokens: Int
+        let isRateLimit: Bool
+    }
+    private struct ClaudeCachedFile {
+        let mod: Date
+        let size: Int
+        let records: [ClaudeCachedRecord]
+    }
+    private static var claudeScanCache: [String: ClaudeCachedFile] = [:]
+
+    // 1. Codex：直接讀 rollout-*.jsonl 裡最新的 token_count.rate_limits（官方百分比＋重置時間，未變動檔案直接走快取）
     private static func scanCodex(now: Date) -> ScannedProvider {
         let root = NSHomeDirectory() + "/.codex/sessions"
         let fm = FileManager.default
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
         guard fm.fileExists(atPath: root),
               let e = fm.enumerator(at: URL(fileURLWithPath: root),
-                                    includingPropertiesForKeys: [.contentModificationDateKey],
+                                    includingPropertiesForKeys: Array(keys),
                                     options: [.skipsHiddenFiles]) else {
+            codexScanCache.removeAll()
             return ScannedProvider(available: false, planTag: "", windows: [], lastActivity: .distantPast)
         }
-        var recent: [(path: String, mod: Date)] = []
+        var recent: [(path: String, mod: Date, size: Int)] = []
         for case let url as URL in e {
             let name = url.lastPathComponent
             guard name.hasPrefix("rollout-"), name.hasSuffix(".jsonl"),
-                  let mod = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                  let vals = try? url.resourceValues(forKeys: keys),
+                  vals.isRegularFile == true,
+                  let mod = vals.contentModificationDate,
+                  let size = vals.fileSize,
                   now.timeIntervalSince(mod) < 7 * 86400 else { continue }
-            recent.append((url.path, mod))
+            recent.append((url.path, mod, size))
         }
         recent.sort { $0.mod > $1.mod }
         let latestAct = recent.first?.mod ?? .distantPast
 
         let iso = ISO8601DateFormatter()
+        var nextCache: [String: CodexCachedFile] = [:]
         var newest: ScannedProvider?
         for item in recent.prefix(6) {
-            guard let fh = FileHandle(forReadingAtPath: item.path) else { continue }
-            defer { try? fh.close() }
-            guard let size = try? fh.seekToEnd() else { continue }
-            try? fh.seek(toOffset: size > 180_000 ? size - 180_000 : 0)
-            guard let data = try? fh.readToEnd() else { continue }
-            for line in String(decoding: data, as: UTF8.self).split(separator: "\n").reversed() {
-                guard line.contains("\"rate_limits\""),
-                      let d = line.data(using: .utf8),
-                      let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-                      let payload = obj["payload"] as? [String: Any],
-                      let rl = payload["rate_limits"] as? [String: Any] else { continue }
-                let planRaw = (rl["plan_type"] as? String ?? "").uppercased()
-                let plan = planRaw == "PROLITE" ? "PRO" : planRaw
-                let totalTok = (((payload["info"] as? [String: Any])?["total_token_usage"] as? [String: Any])?["total_tokens"] as? Int) ?? 0
-                var wins: [(minutes: Int, window: UsageWindow)] = []
-                for key in ["primary", "secondary"] {
-                    guard let w = rl[key] as? [String: Any],
-                          let pct = (w["used_percent"] as? Double) ?? (w["used_percent"] as? Int).map(Double.init) else { continue }
-                    let mins = w["window_minutes"] as? Int ?? 10080
-                    let resetTs = (w["resets_at"] as? Double) ?? (w["resets_at"] as? Int).map(Double.init)
-                    let resetDate = resetTs.map { Date(timeIntervalSince1970: $0) }
-                    let isShort = mins <= 360
-                    wins.append((mins, UsageWindow(
-                        id: "codex-\(key)",
-                        titleZh: isShort ? "5小時" : "週",
-                        titleEn: isShort ? "5h window" : "Weekly",
-                        usedPercent: min(100, max(0, pct)),
-                        resetsAt: resetDate,
-                        tokens: totalTok,
-                        isEstimated: false
-                    )))
-                }
-                if !wins.isEmpty {
-                    let timestamp = obj["timestamp"] as? String ?? ""
-                    let recorded = isoFrac.date(from: timestamp) ?? iso.date(from: timestamp) ?? item.mod
-                    if recorded > (newest?.quotaUpdatedAt ?? .distantPast) {
-                        newest = ScannedProvider(available: true, planTag: plan,
-                                                 windows: wins.sorted { $0.minutes < $1.minutes }.map(\.window),
-                                                 lastActivity: latestAct, quotaUpdatedAt: recorded)
+            let fileSnapshot: ScannedProvider?
+            if let cached = codexScanCache[item.path], cached.mod == item.mod, cached.size == item.size {
+                fileSnapshot = cached.snapshot
+                nextCache[item.path] = cached
+            } else {
+                var parsed: ScannedProvider? = nil
+                if let fh = FileHandle(forReadingAtPath: item.path) {
+                    defer { try? fh.close() }
+                    if let size = try? fh.seekToEnd() {
+                        try? fh.seek(toOffset: size > 180_000 ? size - 180_000 : 0)
+                        if let data = try? fh.readToEnd() {
+                            for line in String(decoding: data, as: UTF8.self).split(separator: "\n").reversed() {
+                                guard line.contains("\"rate_limits\""),
+                                      let d = line.data(using: .utf8),
+                                      let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                                      let payload = obj["payload"] as? [String: Any],
+                                      let rl = payload["rate_limits"] as? [String: Any] else { continue }
+                                let planRaw = (rl["plan_type"] as? String ?? "").uppercased()
+                                let plan = planRaw == "PROLITE" ? "PRO" : planRaw
+                                let totalTok = (((payload["info"] as? [String: Any])?["total_token_usage"] as? [String: Any])?["total_tokens"] as? Int) ?? 0
+                                var wins: [(minutes: Int, window: UsageWindow)] = []
+                                for key in ["primary", "secondary"] {
+                                    guard let w = rl[key] as? [String: Any],
+                                          let pct = (w["used_percent"] as? Double) ?? (w["used_percent"] as? Int).map(Double.init) else { continue }
+                                    let mins = w["window_minutes"] as? Int ?? 10080
+                                    let resetTs = (w["resets_at"] as? Double) ?? (w["resets_at"] as? Int).map(Double.init)
+                                    let resetDate = resetTs.map { Date(timeIntervalSince1970: $0) }
+                                    let isShort = mins <= 360
+                                    wins.append((mins, UsageWindow(
+                                        id: "codex-\(key)",
+                                        titleZh: isShort ? "5小時" : "週",
+                                        titleEn: isShort ? "5h window" : "Weekly",
+                                        usedPercent: min(100, max(0, pct)),
+                                        resetsAt: resetDate,
+                                        tokens: totalTok,
+                                        isEstimated: false
+                                    )))
+                                }
+                                if !wins.isEmpty {
+                                    let timestamp = obj["timestamp"] as? String ?? ""
+                                    let recorded = isoFrac.date(from: timestamp) ?? iso.date(from: timestamp) ?? item.mod
+                                    parsed = ScannedProvider(available: true, planTag: plan,
+                                                             windows: wins.sorted { $0.minutes < $1.minutes }.map(\.window),
+                                                             lastActivity: item.mod, quotaUpdatedAt: recorded)
+                                    break
+                                }
+                            }
+                        }
                     }
-                    break
+                }
+                fileSnapshot = parsed
+                nextCache[item.path] = CodexCachedFile(mod: item.mod, size: item.size, snapshot: parsed)
+            }
+            if var snap = fileSnapshot {
+                snap.lastActivity = latestAct
+                // 若日誌裡的重置時間已過而使用者尚未開啟新會話，自動將已過期視窗歸零顯示 0%
+                snap.windows = snap.windows.map { w in
+                    if let r = w.resetsAt, r <= now {
+                        var copy = w
+                        copy.usedPercent = 0
+                        return copy
+                    }
+                    return w
+                }
+                if (snap.quotaUpdatedAt ?? .distantPast) > (newest?.quotaUpdatedAt ?? .distantPast) {
+                    newest = snap
                 }
             }
         }
+        codexScanCache = nextCache
         return newest ?? ScannedProvider(available: true, planTag: "", windows: [], lastActivity: latestAct)
     }
 
-    // 2. Claude Code：統計 ~/.claude/projects 內最近 5 小時與 7 天的本機對話用量
+    // 2. Claude Code：統計 ~/.claude/projects 內最近 5 小時與 7 天的本機對話用量（依 mtime+size 快取已解析紀錄）
     private static func scanClaude(now: Date, b5h: Double, b7d: Double) -> ScannedProvider {
         let root = NSHomeDirectory() + "/.claude"
         let fm = FileManager.default
         let projRoot = root + "/projects"
         guard fm.fileExists(atPath: projRoot) else {
+            claudeScanCache.removeAll()
             return ScannedProvider(available: false, planTag: "", windows: [], lastActivity: .distantPast)
         }
         var tok5h = 0, tok7d = 0
@@ -723,60 +787,90 @@ final class UsageMonitor: ObservableObject {
         var latestAct: Date = .distantPast
         var hitLimit5h = false
         var foundUsage = false
+        var nextCache: [String: ClaudeCachedFile] = [:]
+        let plainISO = ISO8601DateFormatter()
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
 
         if let e = fm.enumerator(at: URL(fileURLWithPath: projRoot),
-                                 includingPropertiesForKeys: [.contentModificationDateKey],
+                                 includingPropertiesForKeys: Array(keys),
                                  options: [.skipsHiddenFiles]) {
             for case let url as URL in e where url.pathExtension == "jsonl" {
-                guard let mod = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                guard let vals = try? url.resourceValues(forKeys: keys),
+                      vals.isRegularFile == true,
+                      let mod = vals.contentModificationDate,
+                      let size = vals.fileSize,
                       now.timeIntervalSince(mod) < 7 * 86400 else { continue }
                 if mod > latestAct { latestAct = mod }
-                guard let fh = FileHandle(forReadingAtPath: url.path) else { continue }
-                defer { try? fh.close() }
-                guard let size = try? fh.seekToEnd() else { continue }
-                try? fh.seek(toOffset: size > 500_000 ? size - 500_000 : 0)
-                guard let data = try? fh.readToEnd() else { continue }
-                for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
-                    guard line.contains("\"assistant\""),
-                          let d = line.data(using: .utf8),
-                          let rec = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-                          rec["type"] as? String == "assistant" else { continue }
-                    let ts = isoFrac.date(from: rec["timestamp"] as? String ?? "") ?? mod
-                    let age = now.timeIntervalSince(ts)
+
+                let records: [ClaudeCachedRecord]
+                if let cached = claudeScanCache[url.path], cached.mod == mod, cached.size == size {
+                    records = cached.records
+                    nextCache[url.path] = cached
+                } else {
+                    var parsed: [ClaudeCachedRecord] = []
+                    if let fh = FileHandle(forReadingAtPath: url.path) {
+                        defer { try? fh.close() }
+                        if let endOffset = try? fh.seekToEnd() {
+                            try? fh.seek(toOffset: endOffset > 500_000 ? endOffset - 500_000 : 0)
+                            if let data = try? fh.readToEnd() {
+                                for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
+                                    guard line.contains("\"assistant\""),
+                                          let d = line.data(using: .utf8),
+                                          let rec = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                                          rec["type"] as? String == "assistant" else { continue }
+                                    let rawTs = rec["timestamp"] as? String ?? ""
+                                    let ts = isoFrac.date(from: rawTs) ?? plainISO.date(from: rawTs) ?? mod
+                                    let isLimit = (rec["isApiErrorMessage"] as? Bool == true) && (rec["error"] as? String == "rate_limit")
+                                    let u = (rec["message"] as? [String: Any])?["usage"] as? [String: Any] ?? [:]
+                                    guard !u.isEmpty || isLimit else { continue }
+                                    // 計入輸出與新建快取／輸入（快取命中權重折算 10%，避免單次大 context 把估算灌爆）
+                                    let t = u.isEmpty ? 0 : (
+                                        (u["output_tokens"] as? Int ?? 0) * 4
+                                            + (u["input_tokens"] as? Int ?? 0)
+                                            + (u["cache_creation_input_tokens"] as? Int ?? 0) / 2
+                                            + (u["cache_read_input_tokens"] as? Int ?? 0) / 10
+                                    )
+                                    parsed.append(ClaudeCachedRecord(ts: ts, tokens: t, isRateLimit: isLimit))
+                                }
+                            }
+                        }
+                    }
+                    records = parsed
+                    nextCache[url.path] = ClaudeCachedFile(mod: mod, size: size, records: parsed)
+                }
+
+                for r in records {
+                    let age = now.timeIntervalSince(r.ts)
                     guard age < 7 * 86400 else { continue }
-                    if rec["isApiErrorMessage"] as? Bool == true, rec["error"] as? String == "rate_limit", age < 5 * 3600 {
+                    if r.isRateLimit, age < 5 * 3600 {
                         hitLimit5h = true
                     }
-                    let u = (rec["message"] as? [String: Any])?["usage"] as? [String: Any] ?? [:]
-                    guard !u.isEmpty else { continue }
+                    guard r.tokens > 0 else { continue }
                     foundUsage = true
-                    // 計入輸出與新建快取／輸入（快取命中權重折算 10%，避免單次大 context 把估算灌爆）
-                    let t = (u["output_tokens"] as? Int ?? 0) * 4
-                        + (u["input_tokens"] as? Int ?? 0)
-                        + (u["cache_creation_input_tokens"] as? Int ?? 0) / 2
-                        + (u["cache_read_input_tokens"] as? Int ?? 0) / 10
-                    tok7d += t
+                    tok7d += r.tokens
                     if age < 5 * 3600 {
-                        tok5h += t
-                        if earliest5h == nil || ts < earliest5h! { earliest5h = ts }
+                        tok5h += r.tokens
+                        if earliest5h == nil || r.ts < earliest5h! { earliest5h = r.ts }
                     }
                 }
             }
         }
+        claudeScanCache = nextCache
         let reset5h = earliest5h.map { $0.addingTimeInterval(5 * 3600) }
         let p5 = hitLimit5h ? 100 : min(99, (Double(tok5h) / b5h * 100).rounded())
         let p7 = min(99, (Double(tok7d) / b7d * 100).rounded())
+        // 即使最近 5 小時或 7 天沒有對話紀錄，只要已安裝 ~/.claude/projects 就穩定保留 0% 的雙視窗，不會突然消失變成空白
         return ScannedProvider(
             available: true,
             planTag: "",
-            windows: foundUsage || hitLimit5h ? [
+            windows: [
                 UsageWindow(id: "claude-5h", titleZh: "5小時", titleEn: "5h window",
                             usedPercent: p5, resetsAt: reset5h, tokens: tok5h, isEstimated: true),
                 UsageWindow(id: "claude-7d", titleZh: "週", titleEn: "Weekly",
                             usedPercent: p7, resetsAt: nil, tokens: tok7d, isEstimated: true),
-            ] : [],
+            ],
             lastActivity: latestAct,
-            quotaUpdatedAt: foundUsage || hitLimit5h ? now : nil
+            quotaUpdatedAt: foundUsage || hitLimit5h ? now : (latestAct == .distantPast ? now : latestAct)
         )
     }
 
@@ -790,6 +884,16 @@ final class UsageMonitor: ObservableObject {
         let plan: String
         let buckets: [String: Bucket]
 
+        func hasExpiredBucket(at now: Date) -> Bool {
+            let formatter = ISO8601DateFormatter()
+            return buckets.values.contains { bucket in
+                guard let reset = bucket.resetTime.flatMap({ isoFrac.date(from: $0) ?? formatter.date(from: $0) }) else {
+                    return false
+                }
+                return reset <= now
+            }
+        }
+
         func windows(at now: Date) -> [UsageWindow] {
             let formatter = ISO8601DateFormatter()
             return [("gemini", "Gemini"), ("3p", "Claude / GPT")].flatMap { key, group in
@@ -797,9 +901,11 @@ final class UsageMonitor: ObservableObject {
                     let id = "\(key)-\(period)"
                     guard let bucket = buckets[id], (0...1).contains(bucket.remainingFraction) else { return nil }
                     let reset = bucket.resetTime.flatMap { isoFrac.date(from: $0) ?? formatter.date(from: $0) }
-                    if let reset, reset <= now { return nil }
+                    // 剛跨過重置時間時保留該視窗並顯示 0%（同時觸發背景重抓新週期），不把視窗整塊隱藏
+                    let expired = reset.map { $0 <= now } ?? false
+                    let used = expired ? 0 : (1 - bucket.remainingFraction) * 100
                     return UsageWindow(id: id, titleZh: zh, titleEn: en,
-                                       usedPercent: (1 - bucket.remainingFraction) * 100,
+                                       usedPercent: used,
                                        resetsAt: reset, quotaGroup: group)
                 }
             }
@@ -813,15 +919,20 @@ final class UsageMonitor: ObservableObject {
             FileManager.default.fileExists(atPath: "\(home)/.gemini/\($0)")
         }
         applyAntigravityQuota(available: found, now: now)
-        // 已有未過期快取時不臨時重抓（15 分鐘才在背景靜默更新一次；若快取裡還沒有訂閱標籤則補抓一次）
+        let anyBucketReset = antigravityQuota?.snapshot.hasExpiredBucket(at: now) ?? false
+        // 已有未過期快取時不臨時重抓（15 分鐘才在背景靜默更新一次；但只要任一視窗剛跨過重置時間或缺少訂閱標籤，立刻觸發重抓）
         let cacheFresh: Bool = {
-            guard let ag = antigravityQuota, !ag.snapshot.windows(at: now).isEmpty, !ag.snapshot.plan.isEmpty else {
+            guard let ag = antigravityQuota,
+                  !ag.snapshot.windows(at: now).isEmpty,
+                  !ag.snapshot.plan.isEmpty,
+                  !anyBucketReset else {
                 return false
             }
             return now.timeIntervalSince(ag.received) < 900
         }()
+        let cooldown: TimeInterval = anyBucketReset ? 20 : 120
         guard found, !refreshingAntigravity,
-              force || (!cacheFresh && now.timeIntervalSince(lastAntigravityQuotaAttempt) >= 120) else { return }
+              force || (!cacheFresh && now.timeIntervalSince(lastAntigravityQuotaAttempt) >= cooldown) else { return }
         lastAntigravityQuotaAttempt = now
         refreshingAntigravity = true
         if force {

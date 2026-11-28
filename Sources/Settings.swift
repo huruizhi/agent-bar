@@ -578,7 +578,7 @@ struct AboutPage: View {
         }
         SettingSection(title: L("資訊", "Info")) {
             SettingRow(title: L("原始碼", "Source code")) {
-                Link("github.com/huruizhi/agent-bar", destination: URL(string: "https://github.com/huruizhi/agent-bar")!)
+                Link("github.com/huruizhi/agent-island", destination: URL(string: "https://github.com/huruizhi/agent-island")!)
                     .font(.system(size: 13))
             }
             SettingRow(title: L("授權", "License"), detail: L("Agent Bar 採用 MIT 授權：可以免費使用、修改、分享，也可以用在商業用途，只要保留版權和授權聲明。", "Agent Bar is MIT licensed: you can use it for free, modify it, share it and use it commercially, as long as you keep the copyright and license notice."), last: true) {
@@ -699,7 +699,7 @@ struct ConnectionsPage: View {
                 case .connected: Button(L("中斷連接", "Disconnect")) { run(ClaudeCodeLink.disconnect) }
                 case .disconnected: Button(L("連接…", "Connect…")) { confirm = true }
                 case .outdated: Button(L("更新連接", "Update connection")) { run(ClaudeCodeLink.connect) }
-                case .noClaudeCode: Button(L("重新檢查", "Check again")) { status = ClaudeCodeLink.status() }
+                case .noClaudeCode: Button(L("重新檢查", "Check again")) { status = ClaudeCodeLink.status(force: true) }
                 }
             }
             ToggleRow(title: L("在小島顯示 Claude Code", "Show Claude Code on the island"),
@@ -730,7 +730,7 @@ struct ConnectionsPage: View {
             Button(L("好", "OK")) {}
         } message: { Text(error ?? "") }
         .onAppear {
-            status = ClaudeCodeLink.status()
+            status = ClaudeCodeLink.status(force: true)
             normalizeToolSelection()
         }
         .onChange(of: status) { _, _ in normalizeToolSelection() }
@@ -804,7 +804,10 @@ private struct AntigravityConnection: View {
                 case .connected:
                     Button(L("中斷連接", "Disconnect")) { Task { await update(.uninstall) } }
                         .disabled(busy)
-                case .disconnected, .disabled, .outdated:
+                case .outdated:
+                    Button(L("更新連接", "Update connection")) { Task { await update(.install) } }
+                        .disabled(busy)
+                case .disconnected, .disabled:
                     Button(L("連接", "Connect")) { Task { await update(.install) } }
                         .disabled(busy)
                 default:

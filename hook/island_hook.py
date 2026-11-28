@@ -27,39 +27,6 @@ def prev_state():
         return {}
 
 
-def context_tokens(transcript):
-    """逐字稿裡最後一則回覆的 context 用量。讀不到就回 0。
-
-    只讀檔尾固定長度：逐字稿可能有上百 MB，整份解析會讓每次工具呼叫都卡一下。
-    """
-    if not transcript:
-        return 0
-    try:
-        size = os.path.getsize(transcript)
-        with open(transcript, "rb") as fh:
-            fh.seek(max(0, size - TAIL_BYTES))
-            tail = fh.read().decode("utf-8", "ignore")
-    except Exception:
-        return 0
-
-    for line in reversed(tail.split("\n")):
-        line = line.strip()
-        if not line.startswith("{"):
-            continue
-        try:
-            rec = json.loads(line)
-        except Exception:
-            continue
-        if rec.get("type") != "assistant":
-            continue
-        u = (rec.get("message") or {}).get("usage") or {}
-        if u:
-            return (u.get("input_tokens", 0)
-                    + u.get("cache_creation_input_tokens", 0)
-                    + u.get("cache_read_input_tokens", 0))
-    return 0
-
-
 def first_line(text, summary=False):
     """一則回覆的第一行實質內容。summary=True（任務結束）時，有「result:」那行就用它，沒有才用第一行。"""
     limit = 56 if summary else 44
@@ -110,14 +77,6 @@ def last_activity(transcript, summary=False, start=0):
         if line:
             return line
     return ""
-
-
-def fmt_tokens(n):
-    if n <= 0:
-        return ""
-    if n >= 1000:
-        return f"{n / 1000:.0f}k" if n >= 10000 else f"{n / 1000:.1f}k"
-    return str(n)
 
 
 def hook_input():
@@ -353,7 +312,6 @@ def main():
     STATE_PATH = os.path.join(SESSIONS_DIR, sid + ".json")
     event = data.get("hook_event_name") or ""
     transcript = data.get("transcript_path") or ""
-    tokens = fmt_tokens(context_tokens(transcript))
     # 記下當下的逐字稿大小，app 只看這之後新增的內容來判斷有沒有被中斷。
     try:
         tsize = os.path.getsize(transcript) if transcript else 0
@@ -362,7 +320,7 @@ def main():
     project = os.path.basename((data.get("cwd") or "").rstrip("/"))
     old = prev_state()
     title, custom = session_title(transcript, old.get("title", ""), old.get("titleCustom", False))
-    base = {"tokens": tokens, "transcript": transcript, "tsize": tsize,
+    base = {"transcript": transcript, "tsize": tsize,
             "project": project, "title": title, "titleCustom": custom,
             "pid": current_pid(old.get("pid"))}
 

@@ -1,8 +1,7 @@
 #!/bin/zsh
 # 發佈新版到 GitHub Releases：./release.sh 1.1.0 "這版改了什麼"
-# 會改 app/Info.plist 的版本號並 commit、打包成 zip、簽名、產生 appcast.xml（Sparkle 的更新清單）、打 tag、上傳。
-# 已經裝好的 app 每小時會檢查一次，發現新版就在設定視窗最上面提醒。
-# 需要：gh（GitHub CLI）已登入；這台電腦的鑰匙圈裡要有簽名私鑰（Sparkle generate_keys 的 agent-island 帳號）。
+# 會改 app/Info.plist 的版本號並 commit、打包成 zip、打 tag、上傳到 GitHub Releases。
+# 需要：gh（GitHub CLI）已登入。
 set -e
 cd "$(dirname "$0")"
 VER="$1"
@@ -16,11 +15,8 @@ UNIVERSAL=1 ./scripts/bundle.sh dist/"Agent Bar.app"   # M 系列＋Intel 都能
 ZIP="dist/Agent-Bar-$VER.zip"
 rm -f "$ZIP"
 ditto -c -k --keepParent dist/"Agent Bar.app" "$ZIP"
-BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" dist/"Agent Bar.app"/Contents/Info.plist)
-./scripts/make-appcast.py "$ZIP" "$VER" "$BUILD" \
-  "https://github.com/huruizhi/agent-bar/releases/download/v$VER/Agent-Bar-$VER.zip" "$NOTES" > dist/appcast.xml
 git tag "v$VER"
 git push -q
 git push -q origin "v$VER"
-gh release create "v$VER" "$ZIP" dist/appcast.xml --title "Agent Bar $VER" --notes "$NOTES"
+gh release create "v$VER" "$ZIP" --title "Agent Bar $VER" --notes "$NOTES"
 echo "已發佈 $VER：$(gh release view "v$VER" --json url -q .url)"

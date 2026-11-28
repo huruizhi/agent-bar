@@ -13,7 +13,7 @@ Agent Bar pins live task activity, rate-limit quotas, and 7-day token cost repor
 
 ## What you see
 
-- **Collapsed strip:** Sits flush against the top edge (or MacBook notch) with icons for up to two active tools. Icons spin smoothly while a task runs and decelerate upright to `0°` when finished; a green badge marks unread background completions.
+- **Collapsed strip:** Sits flush against the top edge (or MacBook notch) with icons for up to two active tools. Icons spin smoothly while a task runs and decelerate upright to `0°` when finished; a green badge and bottom-edge glow mark unread background completions, and an amber-red edge glow highlights quota warnings or errors.
 - **Hover summary:** Resting the pointer on the strip expands it horizontally with a spring transition to reveal headline quota usage and reset countdowns (for Antigravity, the strip tracks Gemini window usage).
 - **Quota panel:** Clicking the strip opens side-by-side comb meters, subscription plan tags (`PRO`, `MAX`, `ULTRA`), reset timers, sync status, and a one-click **Weekly Report** trigger.
 - **Weekly token report:** Aggregates the last 7 local days across enabled tools—total tokens, estimated API cost in USD, provider split bar, daily histogram, deduplicated Top 3 base models, lifetime rank, and `2x` PNG copy/export.

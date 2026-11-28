@@ -17,8 +17,6 @@ final class CodexWatcher {
         var state: [String: Any] = [:]
         var title = ""
         var project = ""
-        var turnStartTokens = 0
-        var lastTotalTokens = 0
         var started = false
     }
 
@@ -27,18 +25,21 @@ final class CodexWatcher {
     var enabled: () -> Bool = { true }
 
     func start() {
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.scan() }
+        let t = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.scan() }
+        t.tolerance = 0.25
+        timer = t
     }
 
     private var active: [String] = []                 // 最近有寫入的紀錄檔
     private var lastDiscovery = Date.distantPast
 
-    // 每 5 秒找一次「最近 10 分鐘有寫入」的紀錄檔（不管是哪一天開的對話：接著舊對話聊，Codex 會寫回當初那天的檔案），
-    // 找到的檔案每秒讀一次新增的部分。
+    // 找「最近 10 分鐘有寫入」的紀錄檔（不管是哪一天開的對話：接著舊對話聊，Codex 會寫回當初那天的檔案），
+    // 有活躍檔案時每 5 秒掃一次、閒置時每 10 秒掃一次；找到的檔案每秒讀一次新增的部分。
     private func scan() {
         guard enabled(), Self.available else { return }
         let now = Date()
-        if now.timeIntervalSince(lastDiscovery) > 5 {
+        let discoveryInterval: TimeInterval = active.isEmpty ? 10 : 5
+        if now.timeIntervalSince(lastDiscovery) > discoveryInterval {
             lastDiscovery = now
             active = Self.recentLogs(within: 600, now: now)
         }
@@ -47,14 +48,17 @@ final class CodexWatcher {
 
     static func recentLogs(within seconds: TimeInterval, now: Date) -> [String] {
         let fm = FileManager.default
-        guard let e = fm.enumerator(at: URL(fileURLWithPath: root), includingPropertiesForKeys: [.contentModificationDateKey],
+        let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey]
+        guard let e = fm.enumerator(at: URL(fileURLWithPath: root), includingPropertiesForKeys: keys,
                                     options: [.skipsHiddenFiles]) else { return [] }
         var out: [String] = []
         for case let url as URL in e {
             let name = url.lastPathComponent
             // 檔名有底線的是 Codex 的子任務（sub-agent），跟主任務算同一件事，不另外顯示
             guard name.hasPrefix("rollout-"), name.hasSuffix(".jsonl"), !name.contains("_"),
-                  let mod = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                  let vals = try? url.resourceValues(forKeys: Set(keys)),
+                  vals.isRegularFile == true,
+                  let mod = vals.contentModificationDate,
                   now.timeIntervalSince(mod) < seconds else { continue }
             out.append(url.path)
         }
@@ -109,9 +113,7 @@ final class CodexWatcher {
             if let cwd = p["cwd"] as? String { t.project = (cwd as NSString).lastPathComponent }
         case ("event_msg", "task_started"):
             t.started = true
-            t.turnStartTokens = t.lastTotalTokens
             t.state["since"] = Date().timeIntervalSince1970
-            t.state["outTokens"] = 0
             set("thinking", "Thinking", "")
         case ("event_msg", "item_completed"):
             // 第一句使用者訊息當標題
@@ -128,12 +130,6 @@ final class CodexWatcher {
             set(phase, label, detail)
         case ("response_item", "custom_tool_call_output"), ("response_item", "function_call_output"):
             if t.started { set("thinking", "Thinking", "") }
-        case ("event_msg", "token_count"):
-            if let info = p["info"] as? [String: Any], let total = info["total_token_usage"] as? [String: Any],
-               let out = total["output_tokens"] as? Int {
-                t.lastTotalTokens = out
-                if t.started { t.state["outTokens"] = max(0, out - t.turnStartTokens) }
-            }
         case ("event_msg", "task_complete"):
             guard t.started else { break }
             let msg = (p["last_agent_message"] as? String ?? "").split(separator: "\n").first.map(String.init) ?? ""

@@ -10,8 +10,34 @@ enum AntigravityLink {
         case connected, disconnected, disabled, outdated
     }
 
-    // 同步快速讀取 ~/.gemini/config/hooks.json，避免開啟設定頁時因非同步檢查尚未返回而閃成未連接
-    static func fastStatus() -> Status {
+    private static let cacheLock = NSLock()
+    private static var cachedStatus: (status: Status, at: Date)?
+    private static let cacheTTL: TimeInterval = 5.0
+
+    static func invalidateCache() {
+        cacheLock.lock()
+        cachedStatus = nil
+        cacheLock.unlock()
+    }
+
+    // 同步快速讀取 ~/.gemini/config/hooks.json（帶短快取，避免高頻刷新反覆讀碟）
+    static func fastStatus(force: Bool = false) -> Status {
+        let now = Date()
+        cacheLock.lock()
+        if !force, let cached = cachedStatus, now.timeIntervalSince(cached.at) < cacheTTL {
+            cacheLock.unlock()
+            return cached.status
+        }
+        cacheLock.unlock()
+
+        let computed = computeFastStatus()
+        cacheLock.lock()
+        cachedStatus = (computed, now)
+        cacheLock.unlock()
+        return computed
+    }
+
+    private static func computeFastStatus() -> Status {
         let home = NSHomeDirectory()
         let configPath = "\(home)/.gemini/config/hooks.json"
         guard let data = FileManager.default.contents(atPath: configPath),
@@ -22,7 +48,9 @@ enum AntigravityLink {
         }
         if (group["enabled"] as? Bool) == false { return .disabled }
         let installed = "\(home)/.claude/tools/island/antigravity_hook.py"
-        guard FileManager.default.fileExists(atPath: installed) else { return .outdated }
+        let installedNotify = "\(home)/.claude/tools/island/notify.py"
+        guard FileManager.default.fileExists(atPath: installed),
+              FileManager.default.fileExists(atPath: installedNotify) else { return .outdated }
         if let bundled = Bundle.main.url(forResource: "antigravity_hook", withExtension: "py", subdirectory: "hook"),
            let a = try? Data(contentsOf: bundled),
            let b = FileManager.default.contents(atPath: installed),
@@ -62,6 +90,9 @@ enum AntigravityLink {
         guard process.terminationStatus == 0, let status = Status(rawValue: result) else {
             throw LinkError.invalidResult(result)
         }
+        cacheLock.lock()
+        cachedStatus = (status, Date())
+        cacheLock.unlock()
         return status
     }
 }
@@ -87,7 +118,33 @@ enum ClaudeCodeLink {
         case outdated              // 連過，但指向別的位置或少了幾個 hook（app 搬過家、舊版安裝）
     }
 
-    static func status() -> Status {
+    private static let cacheLock = NSLock()
+    private static var cachedStatus: (status: Status, at: Date)?
+    private static let cacheTTL: TimeInterval = 5.0
+
+    static func invalidateCache() {
+        cacheLock.lock()
+        cachedStatus = nil
+        cacheLock.unlock()
+    }
+
+    static func status(force: Bool = false) -> Status {
+        let now = Date()
+        cacheLock.lock()
+        if !force, let cached = cachedStatus, now.timeIntervalSince(cached.at) < cacheTTL {
+            cacheLock.unlock()
+            return cached.status
+        }
+        cacheLock.unlock()
+
+        let computed = computeStatus()
+        cacheLock.lock()
+        cachedStatus = (computed, now)
+        cacheLock.unlock()
+        return computed
+    }
+
+    private static func computeStatus() -> Status {
         guard FileManager.default.fileExists(atPath: NSHomeDirectory() + "/.claude") else { return .noClaudeCode }
         let hooks = (read()["hooks"] as? [String: Any]) ?? [:]
         var found = 0, current = 0
@@ -118,6 +175,7 @@ enum ClaudeCodeLink {
         hooks["Notification"] = n
         s["hooks"] = hooks
         try write(s)
+        invalidateCache()
     }
 
     static func disconnect() throws {
@@ -126,6 +184,7 @@ enum ClaudeCodeLink {
         let hooks = removeOurs(from: (s["hooks"] as? [String: Any]) ?? [:])
         if hooks.isEmpty { s.removeValue(forKey: "hooks") } else { s["hooks"] = hooks }
         try write(s)
+        invalidateCache()
     }
 
     // MARK: -

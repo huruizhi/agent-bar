@@ -1,4 +1,4 @@
-"""Send Antigravity lifecycle events to Agent Island's local session reader."""
+"""Send Antigravity lifecycle events to Agent Bar's local session reader."""
 
 import fcntl
 import json
@@ -7,15 +7,14 @@ import shlex
 import sys
 import tempfile
 import time
-from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
 
 ISLAND_DIR = Path.home() / ".claude/tools/island"
 HOOKS_CONFIG = Path.home() / ".gemini/config/hooks.json"
-BRAIN_DIR = Path.home() / ".gemini/antigravity/brain"
 INSTALLED_HOOK = ISLAND_DIR / "antigravity_hook.py"
+INSTALLED_NOTIFY = ISLAND_DIR / "notify.py"
 HOOK_GROUP = "agent-island"
 TOOL_EVENTS = {"PreToolUse", "PostToolUse"}
 EVENTS = ("PreInvocation", "PreToolUse", "PostToolUse", "Stop")
@@ -79,7 +78,7 @@ def hook_group():
 
 def save_hooks(hooks):
     if HOOKS_CONFIG.is_file():
-        backup = HOOKS_CONFIG.with_name(HOOKS_CONFIG.name + ".agent-island-backup")
+        backup = HOOKS_CONFIG.with_name(HOOKS_CONFIG.name + ".agent-bar-backup")
         atomic_write(backup, HOOKS_CONFIG.read_bytes())
     write_object(HOOKS_CONFIG, hooks)
 
@@ -94,7 +93,9 @@ def configure(action):
     else:
         group = None
 
-    source = Path(__file__).read_bytes()
+    this_file = Path(__file__).resolve()
+    source = this_file.read_bytes()
+    notify_source_path = this_file.parent / "notify.py"
     if action == "status":
         if group is None:
             return "disconnected"
@@ -102,10 +103,16 @@ def configure(action):
             return "disabled"
         if not INSTALLED_HOOK.is_file() or INSTALLED_HOOK.read_bytes() != source:
             return "outdated"
+        if notify_source_path.is_file() and (
+            not INSTALLED_NOTIFY.is_file() or INSTALLED_NOTIFY.read_bytes() != notify_source_path.read_bytes()
+        ):
+            return "outdated"
         return "connected"
 
     if action == "install":
         atomic_write(INSTALLED_HOOK, source)
+        if notify_source_path.is_file():
+            atomic_write(INSTALLED_NOTIFY, notify_source_path.read_bytes())
         if group is None or group.get("enabled") is False:
             hooks[HOOK_GROUP] = expected
             save_hooks(hooks)
@@ -132,30 +139,6 @@ def extract_detail(tool, args):
     if tool == "invoke_subagent":
         return str(args.get("Role") or args.get("TypeName") or "")[:48]
     return ""
-
-
-def turn_output_tokens(session_id, since):
-    transcript = BRAIN_DIR / str(session_id) / ".system_generated/logs/transcript.jsonl"
-    try:
-        size = transcript.stat().st_size
-        with transcript.open("rb") as fh:
-            fh.seek(max(0, size - 250_000))
-            tail = fh.read().decode("utf-8", "ignore")
-    except OSError:
-        return 0
-
-    total = 0
-    for line in tail.splitlines():
-        if '"output_tokens"' not in line:
-            continue
-        try:
-            rec = json.loads(line)
-            ts = datetime.fromisoformat(str(rec.get("created_at", "")).replace("Z", "+00:00")).timestamp()
-            if ts >= since - 2:
-                total += int(rec.get("output_tokens") or 0)
-        except (ValueError, TypeError):
-            continue
-    return total
 
 
 def describe(event, payload, previous):
@@ -209,17 +192,24 @@ def record_event(event, payload):
         since = previous.get("since", now)
         if event == "PreInvocation" or (event == "PreToolUse" and previous.get("phase") in FINISHED_PHASES):
             since = now
-        out_tokens = turn_output_tokens(session_id, since)
+        resolved_detail = detail or ("" if event != "PostToolUse" else previous.get("detail", ""))
+        title = f"Antigravity · {project}" if project else "Antigravity"
         write_object(path, {
             "phase": phase,
             "label": label,
-            "detail": detail or ("" if event != "PostToolUse" else previous.get("detail", "")),
-            "title": f"Antigravity · {project}" if project else "Antigravity",
+            "detail": resolved_detail,
+            "title": title,
             "project": project,
             "since": since,
-            "outTokens": out_tokens,
             "ts": now,
         })
+        if phase == "done" and previous.get("phase") != "done":
+            try:
+                sys.path.insert(0, str(Path(__file__).resolve().parent))
+                import notify
+                notify.finished(resolved_detail, title=title)
+            except Exception:
+                pass
 
 
 def main():

@@ -12,7 +12,6 @@ struct IslandState: Equatable {
     var detail: String = ""
     var label: String = ""
     var task: String = ""
-    var tokens: String = ""
     var transcript: String = ""
     var tsize: Int = 0
     var tstart: Int = 0
@@ -20,15 +19,27 @@ struct IslandState: Equatable {
     var project: String = ""
     var title: String = ""
     var pid: Int32 = 0
-    var outTokens = 0             // 這一輪產生的 token（Codex 的紀錄直接給；Claude Code 從逐字稿算）
     var ts: Double = 0
 
     static func == (lhs: IslandState, rhs: IslandState) -> Bool {
         lhs.phase == rhs.phase && lhs.detail == rhs.detail && lhs.label == rhs.label
-            && lhs.task == rhs.task && lhs.tokens == rhs.tokens && lhs.project == rhs.project
+            && lhs.task == rhs.task && lhs.project == rhs.project
             && lhs.title == rhs.title
     }
 }
+
+// 目前顯示中的任務有多忙（0～1），由 StateModel 每次更新時寫入，驅動旋轉圖示微加速。
+var orbEnergy: Double = 0
+
+// 小島有沒有展開、而且在這個螢幕上顯示：收起來或在別的螢幕時所有動畫停掉，不再每格重畫（省電）。
+struct IslandLiveKey: EnvironmentKey { static let defaultValue = true }
+extension EnvironmentValues {
+    var islandLive: Bool {
+        get { self[IslandLiveKey.self] }
+        set { self[IslandLiveKey.self] = newValue }
+    }
+}
+let frameInterval = 1.0 / 24
 
 // hook 每個 session 各寫一份 <session_id>.json。
 // 小島和 hook 共用的資料夾（在使用者自己的家目錄底下，換一台電腦也一樣）
@@ -45,7 +56,6 @@ func loadState(_ path: String) -> IslandState? {
         detail: obj["detail"] as? String ?? "",
         label: obj["label"] as? String ?? "",
         task: obj["task"] as? String ?? "",
-        tokens: obj["tokens"] as? String ?? "",
         transcript: obj["transcript"] as? String ?? "",
         tsize: obj["tsize"] as? Int ?? 0,
         tstart: obj["tstart"] as? Int ?? 0,
@@ -53,7 +63,6 @@ func loadState(_ path: String) -> IslandState? {
         project: obj["project"] as? String ?? "",
         title: obj["title"] as? String ?? "",
         pid: Int32(obj["pid"] as? Int ?? 0),
-        outTokens: obj["outTokens"] as? Int ?? 0,
         ts: obj["ts"] as? Double ?? 0
     )
 }
@@ -157,72 +166,11 @@ private func readTailEvent(_ s: IslandState) -> TailEvent {
     return .none
 }
 
-// 這輪任務產生的 token（數值同 Claude Code 轉圈圈旁邊的 ↓，但這裡用 ↑ 表示消耗往上加）。
-// 同一則回覆會拆成好幾筆紀錄、usage 重複，所以依 message id 去重再加總。
-// 只讀上次讀到的位置之後新增的內容，長任務的逐字稿不用每次整份重掃。
-final class TurnCounter {
-    private var path = ""
-    private var since: Double = 0
-    private var offset: UInt64 = 0
-    private var partial = Data()
-    private var perMessage: [String: Int] = [:]
-
-    var total: Int { perMessage.values.reduce(0, +) }
-
-    func update(path: String, since: Double, start: Int) -> Int {
-        guard !path.isEmpty, let fh = FileHandle(forReadingAtPath: path) else { return total }
-        defer { try? fh.close() }
-        guard let size = try? fh.seekToEnd() else { return total }
-
-        if path != self.path || since != self.since || size < offset {
-            self.path = path
-            self.since = since
-            perMessage = [:]
-            partial = Data()
-            // 從這輪提問時的檔案位置開始讀；沒記到就退回讀最後 2MB。
-            let fallback = size > 2_000_000 ? size - 2_000_000 : 0
-            offset = start > 0 && UInt64(start) <= size ? UInt64(start) : fallback
-        }
-        guard size > offset else { return total }
-        try? fh.seek(toOffset: offset)
-        guard let chunk = try? fh.readToEnd() else { return total }
-        offset = size
-
-        var buf = partial + chunk
-        if let last = buf.lastIndex(of: 0x0A) {
-            partial = buf[(last + 1)...]
-            buf = buf[..<last]
-        } else {
-            partial = buf
-            return total
-        }
-
-        for line in buf.split(separator: 0x0A) {
-            guard let rec = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
-                  rec["type"] as? String == "assistant",
-                  let msg = rec["message"] as? [String: Any],
-                  let id = msg["id"] as? String,
-                  let u = msg["usage"] as? [String: Any] else { continue }
-            let when = isoFrac.date(from: rec["timestamp"] as? String ?? "")?.timeIntervalSince1970 ?? 0
-            guard when >= since - 1 else { continue }
-            perMessage[id] = max(perMessage[id] ?? 0, u["output_tokens"] as? Int ?? 0)
-        }
-        return total
-    }
-}
-
-let tokenFormatter: NumberFormatter = {
-    let f = NumberFormatter()
-    f.numberStyle = .decimal
-    return f
-}()
-
-// 單一 session 的狀態：何時展開、何時收、token 怎麼滾。
+// 單一 session 的狀態：何時展開、何時收、活躍度平滑變化。
 final class SessionTracker {
     let id: String
     var state = IslandState()
     var expanded = false
-    var tokensShown: Double = 0      // 顯示用，會慢慢追上實際值
 
     init(id: String) { self.id = id }
 
@@ -231,9 +179,6 @@ final class SessionTracker {
     private var pausedAt: Date? = nil
     private var limitAt: Date? = nil
     private var ticks = 0
-    private var tokenTarget: Double = 0
-    private var turnSince: Double = -1
-    private let counter = TurnCounter()
     private var lastSize = -1
     private var lastGrow = Date()
     private var idlePaused = false
@@ -249,14 +194,6 @@ final class SessionTracker {
             doneAt = (s.phase == "done") ? Date() : nil
             pausedAt = (s.phase == "paused") ? Date() : nil
             limitAt = (s.phase == "limit" || s.phase == "error") ? Date() : nil
-            // 新的一輪：從 0 開始往上跑。
-            if s.since != turnSince {
-                turnSince = s.since
-                tokenTarget = 0
-                tokensShown = 0
-                realTokens = 0
-                genSeconds = 0
-            }
         }
 
         // session 突然被關掉（關終端機、強制結束）：不會再有任何 hook，程序不見了就立刻停下。
@@ -271,7 +208,7 @@ final class SessionTracker {
         // 送出後馬上取消（Claude 還沒回任何東西）：逐字稿和 hook 都不會留下紀錄，小島無從得知。
         // 這輪送出後 hook 沒再寫過、逐字稿也好幾秒（設定裡調，預設 10 秒）沒變大，就當作已經停了，自己暫停收起。
         // 只是想得比較久的話，之後逐字稿一變大（或有新的 hook）就恢復顯示。
-        if ticks % 3 == 0, !s.transcript.isEmpty {
+        if ticks % 2 == 0, !s.transcript.isEmpty {
             let size = (try? FileManager.default.attributesOfItem(atPath: s.transcript)[.size] as? Int) ?? 0
             if size != lastSize {
                 lastSize = size
@@ -331,27 +268,6 @@ final class SessionTracker {
         if let l = limitAt, Date().timeIntervalSince(l) > 15 { expanded = false }
         if Date().timeIntervalSince1970 - s.ts > 120 { expanded = false }
 
-        // token 數：每 0.3 秒讀一次逐字稿新增的部分。
-        if ticks % 2 == 0, s.since > 0 {
-            let r = s.transcript.isEmpty ? Double(s.outTokens)
-                : Double(counter.update(path: s.transcript, since: s.since, start: s.tstart))
-            if r != realTokens { realTokens = r; genSeconds = 0 }
-        }
-        // 逐字稿要等一則回覆寫完才有真的數字，中間用生成速度估算、讓數字一直往上跑。
-        // 只在模型產生內容（Thinking）時估；跑工具時模型沒在產生 token，就停著。
-        // 估算上限 4000，真的數字一進來就改用真的。
-        let generating = state.phase == "thinking"
-        let now = Date()
-        if generating { genSeconds += now.timeIntervalSince(lastTick) }   // 只累計真的在產生內容的時間
-        lastTick = now
-        let est = realTokens + min(genSeconds * tokensPerSecond, 4000)
-        // 任務進行中數字只往上不往下；結束時才校正回真的數字。
-        tokenTarget = finishPhases.contains(state.phase) ? realTokens : max(est, tokenTarget)
-        if abs(tokenTarget - tokensShown) > 1 {
-            tokensShown += (tokenTarget - tokensShown) * 0.22
-        } else {
-            tokensShown = tokenTarget
-        }
         updateEnergy()
     }
 
@@ -366,31 +282,18 @@ final class SessionTracker {
         state.detail = ""
     }
 
-    // 活躍度 0～1：最近 5 秒的動作密度（每個 hook 事件＝一個動作）加上 token 增加的速度。
-    // 單純思考時 token 是估算的等速增加，權重壓低，讓它只到中等速度。
-    // 平滑地追過去（約 2～3 秒），光球的轉速跟著它快慢。
+    // 活躍度 0～1：最近 5 秒的動作密度（每個 hook 事件＝一個動作），平滑追過去控制旋轉圖示速度。
     private(set) var energy: Double = 0
     private var events: [Date] = []
-    private var lastEnergyAt = Date()
-    private var lastTokens: Double = 0
 
     private func updateEnergy() {
         let now = Date()
-        let dt = max(0.05, now.timeIntervalSince(lastEnergyAt))
-        lastEnergyAt = now
         events.removeAll { now.timeIntervalSince($0) > 5 }
-        let actionRate = Double(events.count) / 5               // 每秒幾個動作
-        let tokenRate = max(0, tokensShown - lastTokens) / dt   // 每秒幾個 token
-        lastTokens = tokensShown
+        let actionRate = Double(events.count) / 5
         let target = finishPhases.contains(state.phase) || !expanded
-            ? 0 : min(1, actionRate / 0.7 * 0.7 + tokenRate / 70 * 0.3)
-        energy += (target - energy) * 0.06
+            ? 0 : min(1, 0.25 + actionRate / 0.8 * 0.75)
+        energy += (target - energy) * 0.08
     }
-
-    private var realTokens: Double = 0
-    private var genSeconds: Double = 0
-    private var lastTick = Date()
-    private let tokensPerSecond: Double = 55     // 大約的生成速度
 }
 
 let finishPhases: Set<String> = ["done", "paused", "limit", "error", "stopped"]
@@ -408,6 +311,7 @@ final class StateModel: ObservableObject {
     var islandIsOpen = false
 
     private var trackers: [String: SessionTracker] = [:]
+    private var fileCache: [String: (mod: Date, size: Int, state: IslandState)] = [:]
     var currentBrand: AgentBrand {
         AgentBrand.detect(id: currentID, title: state.title)
     }
@@ -421,19 +325,40 @@ final class StateModel: ObservableObject {
         let fm = FileManager.default
         let now = Date().timeIntervalSince1970
         var seen = Set<String>()
-        for f in (try? fm.contentsOfDirectory(atPath: sessionsDir)) ?? [] where f.hasSuffix(".json") {
-            let id = String(f.dropLast(5))
-            let path = sessionsDir + "/" + f
-            guard let s = loadState(path) else { continue }
+        var nextFileCache: [String: (mod: Date, size: Int, state: IslandState)] = [:]
+        var activeTranscripts = Set<String>()
+        let sessionsURL = URL(fileURLWithPath: sessionsDir)
+        let resourceKeys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey]
+        let urls = (try? fm.contentsOfDirectory(at: sessionsURL, includingPropertiesForKeys: Array(resourceKeys),
+                                                options: [.skipsHiddenFiles])) ?? []
+        for url in urls where url.pathExtension == "json" {
+            let id = url.deletingPathExtension().lastPathComponent
+            let path = url.path
+            let vals = try? url.resourceValues(forKeys: resourceKeys)
+            let mod = vals?.contentModificationDate ?? .distantPast
+            let size = vals?.fileSize ?? -1
+            let s: IslandState
+            if let cached = fileCache[path], cached.mod == mod, cached.size == size {
+                s = cached.state
+            } else {
+                guard let loaded = loadState(path) else { continue }
+                s = loaded
+            }
             if now - s.ts > 6 * 3600 { try? fm.removeItem(atPath: path); continue }
+            nextFileCache[path] = (mod, size, s)
             if now - s.ts > 120, trackers[id] == nil { continue }   // 早就結束的不用追
             guard appTuning.t.shows(AgentBrand.detect(id: id, title: s.title)) else { continue }
             seen.insert(id)
+            if !s.transcript.isEmpty { activeTranscripts.insert(s.transcript) }
             let t = trackers[id] ?? SessionTracker(id: id)
             trackers[id] = t
             t.tick(s)
         }
+        fileCache = nextFileCache
         trackers = trackers.filter { seen.contains($0.key) }
+        if tailCache.count > activeTranscripts.count {
+            tailCache = tailCache.filter { activeTranscripts.contains($0.key) }
+        }
         UsageMonitor.shared.syncLiveSessions(trackers: trackers, hoveredOrExpanded: islandIsOpen)
 
         let act = active
@@ -761,7 +686,9 @@ struct IslandBody: View {
     @ObservedObject private var usage = UsageMonitor.shared
 
     private var edgeGlowMode: NotchEdgeGlow.Mode {
+        if usage.displayedProviders.contains(where: \.hasError) { return .warning }
         if t.unreadBadge && usage.anyUnreadDone != nil { return .doneUnread }
+        if usage.anyWarning(threshold: IslandLayout.quotaWarning) { return .warning }
         return .off
     }
 
@@ -1048,8 +975,11 @@ let appTuning = TuningStore()
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUserNotificationCenterDelegate {
     var islands: [IslandController] = []
     var press: IslandPress?            // 在小島上按下滑鼠：用來分辨「點一下」和「拖動」
-    var stateTimer: Timer!
-    var mouseTimer: Timer!
+    var stateTimer: Timer?
+    var stateInterval: TimeInterval = 0
+    var sessionsWatcher: DispatchSourceFileSystemObject?
+    var mouseFallbackTimer: Timer?
+    var lastMouseTrackTime: TimeInterval = 0
     var tuningWindow: NSWindow?
     var weeklyReportWindow: WeeklyReportPanel?
     let model = StateModel()
@@ -1074,6 +1004,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         UNUserNotificationCenter.current().delegate = self
         DoneNotifier.start()
 
+        // 若先前已連接 Antigravity 但打包的 hook 有更新，啟動時自動同步安裝本，確保新功能（如完成通知）立即生效
+        if AntigravityLink.fastStatus(force: true) == .outdated {
+            DispatchQueue.global(qos: .utility).async { _ = try? AntigravityLink.run(.install) }
+        }
+
         // Codex：讀它的工作紀錄，任務也顯示在小島上；同時啟動用量與提醒監控
         CodexWatcher.shared.enabled = { [weak self] in self?.tuning.t.codexEnabled ?? false }
         CodexWatcher.shared.start()
@@ -1085,20 +1020,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             openSettings(.connections)
         }
 
-        stateTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            idlePauseSeconds = self.tuning.t.idlePause
-            self.model.islandIsOpen = self.islands.contains { $0.state.clickedOpen }
-            self.model.tick(keepQuotaPage: self.model.islandIsOpen)
+        startSessionsWatcher()
+        runStateTick()
+        trackMouseNow(throttled: false)
+
+        // 滑鼠事件驅動追蹤（靜止時 0 喚醒），搭配低頻備援計時器處理全螢幕切換等邊界情境
+        NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
+            self?.trackMouseNow(throttled: true)
         }
-        mouseTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            let p = NSEvent.mouseLocation
-            for c in self.islands where !(self.press?.moved == true && self.press?.island === c) {   // 拖動中不改滑鼠攔截，免得拖到一半掉了
-                c.trackMouse(p, model: self.model, tuning: self.tuning, presence: self.presence)
-            }
-            self.followMouse(p)
+        NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .mouseEntered, .mouseExited]) { [weak self] event in
+            self?.trackMouseNow(throttled: true)
+            return event
         }
+        let fallback = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
+            self?.trackMouseNow(throttled: false)
+        }
+        fallback.tolerance = 0.2
+        mouseFallbackTimer = fallback
 
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             guard let self else { return event }
@@ -1157,6 +1095,69 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             self.handleSwipe(e)
             return nil
         }
+    }
+
+    private func startSessionsWatcher() {
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: sessionsDir) {
+            try? fm.createDirectory(atPath: sessionsDir, withIntermediateDirectories: true)
+            sessionsWatcher?.cancel()
+            sessionsWatcher = nil
+        }
+        guard sessionsWatcher == nil else { return }
+        let fd = open(sessionsDir, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd,
+            eventMask: [.write, .extend, .rename, .delete],
+            queue: .main
+        )
+        source.setEventHandler { [weak self, weak source] in
+            guard let self else { return }
+            if let flags = source?.data, flags.contains(.delete) || flags.contains(.rename) {
+                self.sessionsWatcher?.cancel()
+                self.sessionsWatcher = nil
+                self.startSessionsWatcher()
+            }
+            self.runStateTick()
+        }
+        source.setCancelHandler {
+            close(fd)
+        }
+        source.resume()
+        sessionsWatcher = source
+    }
+
+    private func runStateTick() {
+        startSessionsWatcher()
+        idlePauseSeconds = tuning.t.idlePause
+        model.islandIsOpen = islands.contains { $0.state.clickedOpen }
+        model.tick(keepQuotaPage: model.islandIsOpen)
+        updateStateTimerSchedule()
+    }
+
+    // 有任務活躍時每 0.25s 更新倒數與逐字稿狀態；完全閒置時降頻至 2.5s（新任務寫入 sessions/ 時由檔案事件即時喚醒）
+    private func updateStateTimerSchedule() {
+        let desired: TimeInterval = model.expanded ? 0.25 : 2.5
+        guard stateInterval != desired else { return }
+        stateInterval = desired
+        stateTimer?.invalidate()
+        let t = Timer.scheduledTimer(withTimeInterval: desired, repeats: true) { [weak self] _ in
+            self?.runStateTick()
+        }
+        t.tolerance = model.expanded ? 0.05 : 0.6
+        stateTimer = t
+    }
+
+    private func trackMouseNow(throttled: Bool) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if throttled && (now - lastMouseTrackTime) < 0.03 { return }
+        lastMouseTrackTime = now
+        let p = NSEvent.mouseLocation
+        for c in islands where !(press?.moved == true && press?.island === c) {
+            c.trackMouse(p, model: model, tuning: tuning, presence: presence)
+        }
+        followMouse(p)
     }
 
     private func isInteractiveIsland(_ window: NSWindow?) -> Bool {

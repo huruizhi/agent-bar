@@ -18,6 +18,7 @@ import time
 
 # hook/ 的上一層：在 repo 裡是 repo 根目錄，打包進 app 後是 Contents/Resources（裡面一樣有 sounds/）
 REPO = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+APP_RESOURCES = "/Applications/Agent Bar.app/Contents/Resources"
 TUNING = os.path.expanduser("~/.claude/tools/island/tuning.json")
 NOTIFY_DIR = os.path.expanduser("~/.claude/tools/island/notify")
 BODY_CHARS = 110
@@ -25,11 +26,16 @@ DEFAULT_SOUND = "zen-success"
 
 
 def sound_path(name):
-    """音效名稱 → 檔案。先找 repo 的 sounds/，再找 macOS 內建音效；都沒有就用預設。"""
+    """音效名稱 → 檔案。先找 app / repo 的 sounds/，再找 macOS 內建音效；都沒有就用預設。"""
     for p in (os.path.join(REPO, "sounds", name + ".mp3"),
+              os.path.join(APP_RESOURCES, "sounds", name + ".mp3"),
               os.path.join("/System/Library/Sounds", name + ".aiff")):
         if os.path.exists(p):
             return p
+    for fallback in (os.path.join(REPO, "sounds", DEFAULT_SOUND + ".mp3"),
+                     os.path.join(APP_RESOURCES, "sounds", DEFAULT_SOUND + ".mp3")):
+        if os.path.exists(fallback):
+            return fallback
     return os.path.join(REPO, "sounds", DEFAULT_SOUND + ".mp3")
 
 

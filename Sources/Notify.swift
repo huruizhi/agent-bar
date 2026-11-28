@@ -8,11 +8,50 @@ import UserNotifications
 let notifyDir = islandDataDir + "/notify"
 
 enum DoneNotifier {
-    private static var timer: Timer?
+    private static var watcher: DispatchSourceFileSystemObject?
+    private static var watchedFD: Int32 = -1
+    private static var fallbackTimer: Timer?
 
     static func start() {
-        try? FileManager.default.createDirectory(atPath: notifyDir, withIntermediateDirectories: true)
-        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in drain() }
+        ensureWatcher()
+        drain()
+        let t = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { _ in
+            ensureWatcher()
+            drain()
+        }
+        t.tolerance = 5
+        fallbackTimer = t
+    }
+
+    private static func ensureWatcher() {
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: notifyDir) {
+            try? fm.createDirectory(atPath: notifyDir, withIntermediateDirectories: true)
+            watcher?.cancel()
+            watcher = nil
+        }
+        guard watcher == nil else { return }
+        let fd = open(notifyDir, O_EVTONLY)
+        guard fd >= 0 else { return }
+        watchedFD = fd
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd,
+            eventMask: [.write, .extend, .rename, .delete],
+            queue: .main
+        )
+        source.setEventHandler { [weak source] in
+            if let flags = source?.data, flags.contains(.delete) || flags.contains(.rename) {
+                watcher?.cancel()
+                watcher = nil
+                ensureWatcher()
+            }
+            drain()
+        }
+        source.setCancelHandler {
+            close(fd)
+        }
+        source.resume()
+        watcher = source
     }
 
     private static func drain() {
