@@ -64,7 +64,7 @@ final class Updater: NSObject, ObservableObject {
         c.requestAuthorization(options: [.alert]) { ok, _ in
             guard ok else { return }
             let n = UNMutableNotificationContent()
-            n.title = L("Agent Island 有新版本", "Agent Island update available")
+            n.title = L("Agent Bar 有新版本", "Agent Bar update available")
             n.body = L("\(version) 可以更新了，點這裡或從設定視窗的標題列更新。", "Version \(version) is ready. Click here, or update from the top of the Settings window.")
             n.threadIdentifier = "update"
             c.add(UNNotificationRequest(identifier: "update-\(version)", content: n, trigger: nil))

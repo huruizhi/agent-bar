@@ -10,6 +10,28 @@ enum AntigravityLink {
         case connected, disconnected, disabled, outdated
     }
 
+    // 同步快速讀取 ~/.gemini/config/hooks.json，避免開啟設定頁時因非同步檢查尚未返回而閃成未連接
+    static func fastStatus() -> Status {
+        let home = NSHomeDirectory()
+        let configPath = "\(home)/.gemini/config/hooks.json"
+        guard let data = FileManager.default.contents(atPath: configPath),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let hooks = root["hooks"] as? [String: Any] ?? (root["agent-island"] != nil ? root : nil),
+              let group = hooks["agent-island"] as? [String: Any] else {
+            return .disconnected
+        }
+        if (group["enabled"] as? Bool) == false { return .disabled }
+        let installed = "\(home)/.claude/tools/island/antigravity_hook.py"
+        guard FileManager.default.fileExists(atPath: installed) else { return .outdated }
+        if let bundled = Bundle.main.url(forResource: "antigravity_hook", withExtension: "py", subdirectory: "hook"),
+           let a = try? Data(contentsOf: bundled),
+           let b = FileManager.default.contents(atPath: installed),
+           a != b {
+            return .outdated
+        }
+        return .connected
+    }
+
     private enum LinkError: LocalizedError {
         case missingHook, invalidResult(String)
 
@@ -48,7 +70,7 @@ enum AntigravityLink {
 // 只加、只移除自己的那幾條（辨認方式：指令裡有 island_hook.py），不動使用者其他的設定；寫入前先備份。
 enum ClaudeCodeLink {
     static var settingsPath = NSHomeDirectory() + "/.claude/settings.json"
-    static var backupPath = NSHomeDirectory() + "/.claude/settings.json.agent-island-backup"
+    static var backupPath = NSHomeDirectory() + "/.claude/settings.json.agent-bar-backup"
     static let marker = "island_hook.py"
     // 狀態變化會觸發的 hook；Notification 只接 idle_prompt（Claude Code 等輸入時收起小島）
     static let events = ["UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "SessionEnd"]

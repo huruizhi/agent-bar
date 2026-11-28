@@ -1,5 +1,5 @@
 #!/bin/zsh
-# 把整個 app 打包到指定位置：./scripts/bundle.sh "<路徑>/Agent Island.app"
+# 把整個 app 打包到指定位置：./scripts/bundle.sh "<路徑>/Agent Bar.app"
 # build.sh（裝到自己電腦）和 release.sh（發佈到 GitHub）都用這個。
 set -e
 cd "$(dirname "$0")/.."
@@ -18,10 +18,10 @@ if [ "$UNIVERSAL" = "1" ]; then
   TMP=$(mktemp -d)
   swiftc -O $FLAGS -target arm64-apple-macos14.0 Sources/*.swift -o "$TMP/arm64"
   swiftc -O $FLAGS -target x86_64-apple-macos14.0 Sources/*.swift -o "$TMP/x86_64"
-  lipo -create "$TMP/arm64" "$TMP/x86_64" -output "$APP/Contents/MacOS/AgentIsland"
+  lipo -create "$TMP/arm64" "$TMP/x86_64" -output "$APP/Contents/MacOS/AgentBar"
   rm -rf "$TMP"
 else
-  swiftc -O $FLAGS -target arm64-apple-macos14.0 Sources/*.swift -o "$APP/Contents/MacOS/AgentIsland"
+  swiftc -O $FLAGS -target arm64-apple-macos14.0 Sources/*.swift -o "$APP/Contents/MacOS/AgentBar"
 fi
 cp app/Info.plist "$APP/Contents/Info.plist"
 ditto vendor/Sparkle/Sparkle.framework "$APP/Contents/Frameworks/Sparkle.framework"

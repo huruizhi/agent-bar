@@ -25,9 +25,9 @@ enum LoginItem {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
-            NSLog("Agent Island 登入項目設定失敗：\(error.localizedDescription)")
+            NSLog("Agent Bar 登入項目設定失敗：\(error.localizedDescription)")
         }
-        NSLog("Agent Island 登入項目狀態：\(status.rawValue)（0 未登記、1 已開啟、2 等待允許、3 找不到）")
+        NSLog("Agent Bar 登入項目狀態：\(status.rawValue)（0 未登記、1 已開啟、2 等待允許、3 找不到）")
     }
 
     // 第一次打開 app：預設幫忙打開（跟以前的常駐服務一樣開機就有）
@@ -52,25 +52,21 @@ private enum SettingsStyle {
 }
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, connections, notifications, appearance, layout, about
+    case general, connections, notifications, about
     var id: String { rawValue }
     func title(in language: AppLanguage) -> String {
         switch self {
         case .general: return language.text("一般", "General")
-        case .connections: return language.text("連接", "Connections")
+        case .connections: return language.text("工具與額度", "Tools & Quota")
         case .notifications: return language.text("通知", "Notifications")
-        case .appearance: return language.text("外觀", "Appearance")
-        case .layout: return language.text("尺寸與外框", "Size & Frame")
         case .about: return language.text("關於", "About")
         }
     }
     var icon: String {
         switch self {
         case .general: return "gearshape"
-        case .connections: return "link"
+        case .connections: return "chart.bar"
         case .notifications: return "bell"
-        case .appearance: return "paintpalette"
-        case .layout: return "rectangle.dashed"
         case .about: return "info.circle"
         }
     }
@@ -96,10 +92,8 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 34) {
                     switch page {
                     case .general: GeneralPage(store: store)
-                    case .connections: ConnectionsPage()
+                    case .connections: ConnectionsPage(store: store)
                     case .notifications: NotificationsPage(store: store)
-                    case .appearance: AppearancePage(store: store)
-                    case .layout: LayoutPage(store: store)
                     case .about: AboutPage()
                     }
                 }
@@ -126,18 +120,45 @@ private struct Sidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Agent Island").font(.system(size: 14, weight: .semibold)).foregroundStyle(SettingsStyle.text)
-                UpdateBadge()
+            HStack(spacing: 9) {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 22, height: 22)
+                Text("Agent Bar").font(.system(size: 14, weight: .semibold)).foregroundStyle(SettingsStyle.text)
             }
             .padding(.horizontal, 10)
             .padding(.top, 42)                           // 讓出左上角的紅黃綠按鈕
             .padding(.bottom, 18)
 
-            group(language.text("設定", "Settings"), [.general, .connections, .notifications, .appearance, .layout])
+            group(language.text("設定", "Settings"), [.general, .connections, .notifications])
             Spacer().frame(height: 14)
             group(language.text("其他", "Other"), [.about])
             Spacer()
+
+            Rectangle().fill(SettingsStyle.line).frame(height: 1)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 6)
+            Button {
+                NSApplication.shared.terminate(nil)
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "power")
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(width: 16)
+                    Text(language.text("結束 Agent Bar", "Quit Agent Bar"))
+                        .font(.system(size: 13))
+                    Spacer()
+                    Text("⌘Q")
+                        .font(.system(size: 11))
+                        .foregroundStyle(SettingsStyle.secondary.opacity(0.75))
+                }
+                .foregroundStyle(SettingsStyle.secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.bottom, 12)
         }
         .padding(.horizontal, 8)
     }
@@ -258,17 +279,51 @@ struct SettingsButtonStyle: ButtonStyle {
     }
 }
 
-// 開關列
+// 開關列（自帶平滑彈簧動畫的小膠囊 Switch，停用時自動呈現半透明灰態）
 struct ToggleRow: View {
     let title: String
     var detail: String? = nil
     var last = false
+    var disabled = false
     @Binding var isOn: Bool
 
     var body: some View {
         SettingRow(title: title, detail: detail, last: last) {
-            Toggle("", isOn: $isOn).toggleStyle(.switch).labelsHidden().controlSize(.small)
+            AnimatedSwitch(isOn: $isOn, disabled: disabled)
         }
+        .opacity(disabled ? 0.42 : 1)
+        .allowsHitTesting(!disabled)
+    }
+}
+
+struct AnimatedSwitch: View {
+    @Binding var isOn: Bool
+    var disabled = false
+
+    var body: some View {
+        let active = isOn && !disabled
+        Button {
+            guard !disabled else { return }
+            withAnimation(.spring(response: 0.24, dampingFraction: 0.78)) {
+                isOn.toggle()
+            }
+        } label: {
+            ZStack(alignment: active ? .trailing : .leading) {
+                Capsule(style: .continuous)
+                    .fill(active ? SettingsStyle.accent : Color.white.opacity(0.16))
+                    .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(active ? 0 : 0.08)))
+                Circle()
+                    .fill(Color.white.opacity(disabled ? 0.75 : 1))
+                    .frame(width: 16, height: 16)
+                    .shadow(color: .black.opacity(0.28), radius: 1.5, y: 0.8)
+                    .padding(2)
+            }
+            .frame(width: 36, height: 20)
+            .animation(.spring(response: 0.24, dampingFraction: 0.78), value: active)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
     }
 }
 
@@ -429,13 +484,6 @@ struct SoundControl: View {
 }
 
 // 預覽卡片外面加一點邊距
-private struct PreviewBlock: View {
-    let t: Tuning
-    var body: some View {
-        PreviewCard(t: t).padding(.bottom, 6)
-    }
-}
-
 // MARK: - 一般
 
 struct GeneralPage: View {
@@ -473,36 +521,18 @@ struct GeneralPage: View {
         .onAppear { login = LoginItem.isOn; approval = LoginItem.needsApproval }
 
         SettingSection(title: L("小島", "Island")) {
-            let showsHoverOption = store.t.mode != .compact
-            SettingRow(title: L("顯示方式", "Display"), detail: store.t.mode.hint) {
-                PillPicker(selection: $store.t.mode, options: DisplayMode.allCases.map { ($0, $0.title) })
-            }
-            SettingRow(title: L("多螢幕", "Multiple displays"), last: !showsHoverOption) {
+            SettingRow(title: L("多螢幕", "Multiple displays")) {
                 MenuPicker(selection: $store.t.screenSwitch,
                            options: [("top", L("碰到頂端時移過去", "Move on top-edge touch")),
                                      ("follow", L("跟著滑鼠", "Follow the pointer")),
                                      ("fixed", L("固定在主螢幕", "Main display only"))])
             }
-            if showsHoverOption {
-                ToggleRow(title: L("滑鼠經過時讓開", "Get out of the way on hover"),
-                          detail: L("自動展開的小島會讓出滑鼠下方的內容。", "An automatically expanded island shrinks to give access to the content underneath."),
-                          last: true, isOn: $store.t.yieldOnHover)
+            SettingRow(title: L("水平位置", "Horizontal position"),
+                       detail: L("按住小島頂部左右拖動。", "Drag the top of the island to move it left or right."),
+                       last: true) {
+                Button(L("置中", "Center")) { store.t.islandOffset = 0 }
+                    .disabled(store.t.islandOffset == 0)
             }
-        }
-
-        SettingSection(title: L("狀態與額度", "Status & quota")) {
-            ToggleRow(title: L("顯示兩側狀態圖示", "Show status icons on both sides"), isOn: $store.t.notchBar)
-            if store.t.notchBar {
-                SettingRow(title: L("兩側用量與倒數", "Usage and countdown")) {
-                    MenuPicker(selection: $store.t.notchUsage,
-                               options: [("always", L("常駐顯示", "Always show")),
-                                         ("hover", L("滑鼠靠近時顯示", "Show on hover")),
-                                         ("off", L("僅顯示圖示", "Icons only"))])
-                }
-            }
-            SliderSettingRow(title: L("用量預警門檻", "Usage alert threshold"),
-                             detail: L("用量達到這個百分比時會加上預警顏色。", "Highlights quota usage when it reaches this percentage."),
-                             last: true, value: $store.t.usageWarn, range: 50...95, unit: "%")
         }
     }
 }
@@ -513,19 +543,10 @@ struct NotificationsPage: View {
     @ObservedObject var store: TuningStore
 
     var body: some View {
-        let showsPopup = store.t.mode != .compact
-        if showsPopup || store.t.notchBar {
-            SettingSection(title: L("小島提醒", "Island reminders")) {
-                if showsPopup {
-                    ToggleRow(title: L("任務結束時彈出提醒", "Pop up when a task ends"),
-                              last: !store.t.notchBar, isOn: $store.t.popOnFinish)
-                }
-                if store.t.notchBar {
-                    ToggleRow(title: L("在圖示旁標記背景完成的任務", "Mark completed background tasks"),
-                              detail: L("綠點會保留到你查看小島。", "A green dot stays visible until you check the island."),
-                              last: true, isOn: $store.t.unreadBadge)
-                }
-            }
+        SettingSection(title: L("小島提醒", "Island reminders")) {
+            ToggleRow(title: L("標記背景完成的任務", "Mark completed background tasks"),
+                      detail: L("綠點會保留到你查看小島。", "A green dot stays visible until you check the island."),
+                      last: true, isOn: $store.t.unreadBadge)
         }
         SettingSection(title: L("完成時", "When done")) {
             ToggleRow(title: L("系統通知", "System notification"), isOn: $store.t.systemNotify)
@@ -539,131 +560,28 @@ struct NotificationsPage: View {
     }
 }
 
-// MARK: - 外觀
-
-struct AppearancePage: View {
-    @ObservedObject var store: TuningStore
-
-    var body: some View {
-        SettingSection(title: L("預覽", "Preview")) {
-            PreviewBlock(t: store.t)
-            ToggleRow(title: L("在螢幕上預覽", "Preview on screen"), detail: L("直接在瀏海上展開範例，邊調邊看。", "Expands a sample on the notch so you can see changes as you make them."), last: true, isOn: $store.preview)
-        }
-        SettingSection(title: L("任務內容", "Task details")) {
-            ToggleRow(title: L("任務標題", "Task titles"), detail: L("同時有多個任務時顯示會話標題。", "Shows conversation titles when multiple tasks are active."), isOn: $store.t.showTitle)
-            ToggleRow(title: L("操作細節", "Activity details"), detail: L("正在讀的檔案、執行的指令或完成的工作。", "The file being read, the command running, or the completed work."), isOn: $store.t.showDetail)
-            ToggleRow(title: L("狀態字", "Status text"), isOn: $store.t.showLabel)
-            if store.t.showLabel {
-                ToggleRow(title: L("趣味思考狀態", "Playful thinking status"),
-                          detail: L("思考時輪流顯示 Thinking、Pondering、Brewing 等字詞。", "Rotates through Thinking, Pondering, Brewing, and similar words."),
-                          isOn: $store.t.funVerbs)
-            }
-            ToggleRow(title: L("token 數", "Token count"), last: true, isOn: $store.t.showTokens)
-        }
-        SettingSection(title: L("圖示", "Icons")) {
-            ToggleRow(title: L("執行任務時旋轉品牌圖示", "Spin agent icons while working"), isOn: $store.t.spinOnWork)
-            ToggleRow(title: L("在任務詳情顯示圖示", "Show an icon in task details"), last: !store.t.showIcon, isOn: $store.t.showIcon)
-            if store.t.showIcon {
-                SettingRow(title: L("任務圖示風格", "Task icon style")) {
-                    PillPicker(selection: $store.t.iconStyle,
-                               options: [("agent", L("品牌圖示", "Agent")), ("pixel", L("像素格", "Pixel")), ("orb", L("光核", "Orb"))])
-                }
-                SliderSettingRow(title: L("任務圖示大小", "Task icon size"), last: true, value: $store.t.iconCell, range: 3...12)
-            }
-        }
-        SettingSection(title: L("小島底部", "Island bottom")) {
-            ToggleRow(title: L("貓咪場景", "Cat scene"), isOn: $store.t.catScene)
-            ToggleRow(title: L("底部漸層光", "Bottom glow"), last: true, isOn: $store.t.orbAura)
-        }
-        if store.t.showLabel || store.t.showDetail || store.t.showTitle {
-            SettingSection(title: L("文字", "Text")) {
-                if store.t.showLabel {
-                    SliderSettingRow(title: L("狀態字級", "Status text size"), last: !(store.t.showDetail || store.t.showTitle),
-                                     value: $store.t.labelSize, range: 11...26)
-                }
-                if store.t.showDetail {
-                    SliderSettingRow(title: L("細節字級", "Detail text size"), last: !store.t.showTitle,
-                                     value: $store.t.detailSize, range: 9...22)
-                }
-                if store.t.showTitle {
-                    SliderSettingRow(title: L("標題字級", "Title text size"), last: true, value: $store.t.titleSize, range: 8...16)
-                }
-            }
-        }
-        SettingSection(title: L("預設外觀", "Appearance defaults")) {
-            SettingRow(title: L("恢復預設外觀", "Reset appearance"),
-                       detail: L("恢復任務內容、圖示、字級與外框的預設值。", "Restores the defaults for task details, icons, text sizes, and the frame."),
-                       last: true) {
-                Button(L("恢復預設", "Reset")) { store.resetAppearance() }
-            }
-        }
-    }
-}
-
-// MARK: - 尺寸與外框
-
-struct LayoutPage: View {
-    @ObservedObject var store: TuningStore
-
-    var body: some View {
-        SettingSection(title: L("預覽", "Preview")) { PreviewBlock(t: store.t) }
-        SettingSection(title: L("尺寸", "Size")) {
-            SliderSettingRow(title: L("最小寬度", "Minimum width"), value: $store.t.minWidth, range: 200...600)
-            SliderSettingRow(title: L("最大寬度", "Maximum width"), value: $store.t.maxWidth, range: 260...800)
-            SliderSettingRow(title: L("上下留白", "Vertical padding"), value: $store.t.vGap, range: 4...40)
-            SliderSettingRow(title: L("左右留白", "Horizontal padding"), value: $store.t.sidePad, range: 8...80)
-            SliderSettingRow(title: L("行距", "Line spacing"), last: true, value: $store.t.lineGap, range: 0...24)
-        }
-        SettingSection(title: L("位置", "Position")) {
-            SettingRow(title: L("水平位置", "Horizontal position"),
-                       detail: L("小島一直貼在螢幕頂端；按住小島左右拖動就能換位置。", "The island always sticks to the top of the screen; drag it left or right to move it."),
-                       last: true) {
-                Button(L("置中", "Center")) { store.t.islandOffset = 0 }
-                    .disabled(store.t.islandOffset == 0)
-            }
-        }
-        SettingSection(title: L("外框", "Frame"), footer: L("到「外觀」打開「在螢幕上預覽」，可以看展開／收合的彈跳效果。", "Turn on Preview on screen under Appearance to see the expand/collapse bounce.")) {
-            SliderSettingRow(title: L("內凹寬度", "Wing width"), value: $store.t.wing, range: 0...60)
-            SliderSettingRow(title: L("下緣圓角", "Corner radius"), value: $store.t.radius, range: 6...50)
-            SliderSettingRow(title: L("彈跳程度", "Bounce"), last: true, value: $store.t.bounce, range: 0...100, unit: "%")
-        }
-    }
-}
-
 // MARK: - 關於
 
 struct AboutPage: View {
     @State private var showLicenses = false
-    @ObservedObject private var updater = Updater.shared
-    @ObservedObject private var store = appTuning
 
     var body: some View {
         HStack(spacing: 18) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 80, height: 80)
             VStack(alignment: .leading, spacing: 5) {
-                Text("Agent Island").font(.system(size: 22, weight: .bold)).foregroundStyle(SettingsStyle.text)
+                Text("Agent Bar").font(.system(size: 22, weight: .bold)).foregroundStyle(SettingsStyle.text)
                 Text(L("版本 ", "Version ") + appVersion + (appBuild.isEmpty ? "" : " (\(appBuild))") + (isDevBuild ? L(" · 測試版", " · Test build") : ""))
                     .font(.system(size: 13)).foregroundStyle(SettingsStyle.secondary)
-                Text(L("你的 AI Agent 在做什麼，瀏海上一眼就知道。", "See what your AI agent is doing at a glance, right in your MacBook's notch."))
+                Text(L("你的 AI Agent 任務狀態與額度，螢幕頂端一眼掌握。", "Track your AI agents' live status and quotas right at the top of your screen."))
                     .font(.system(size: 13)).foregroundStyle(SettingsStyle.secondary)
-            }
-        }
-        SettingSection(title: L("更新", "Updates")) {
-            ToggleRow(title: L("自動檢查更新", "Check for updates automatically"), detail: L("每小時去 GitHub 看一次有沒有新版本，有的話在設定視窗最上面和選單裡提醒你。", "Checks GitHub every hour. When a new version is out, you'll see it at the top of Settings and in the menu."), isOn: $store.t.autoUpdate)
-                .onChange(of: store.t.autoUpdate) { _, on in updater.setAutomatic(on) }
-            SettingRow(title: L("目前版本 \(appVersion)", "Current version \(appVersion)"), detail: updateDetail, last: true) {
-                switch updater.state {
-                case .available(let v): Button(L("更新到 \(v)", "Update to \(v)")) { updater.checkNow() }
-                default: Button(L("檢查更新", "Check for updates")) { updater.checkNow() }
-                }
             }
         }
         SettingSection(title: L("資訊", "Info")) {
             SettingRow(title: L("原始碼", "Source code")) {
-                Link("github.com/1413jean/agent-island", destination: URL(string: "https://github.com/1413jean/agent-island")!)
+                Link("github.com/huruizhi/agent-bar", destination: URL(string: "https://github.com/huruizhi/agent-bar")!)
                     .font(.system(size: 13))
             }
-            SettingRow(title: L("授權", "License"), detail: L("Agent Island 採用 MIT 授權：可以免費使用、修改、分享，也可以用在商業用途，只要保留版權和授權聲明。", "Agent Island is MIT licensed: you can use it for free, modify it, share it and use it commercially, as long as you keep the copyright and license notice."), last: true) {
+            SettingRow(title: L("授權", "License"), detail: L("Agent Bar 採用 MIT 授權：可以免費使用、修改、分享，也可以用在商業用途，只要保留版權和授權聲明。", "Agent Bar is MIT licensed: you can use it for free, modify it, share it and use it commercially, as long as you keep the copyright and license notice."), last: true) {
                 Button(L("查看授權…", "View licenses…")) { showLicenses = true }
             }
         }
@@ -671,31 +589,112 @@ struct AboutPage: View {
     }
 }
 
-extension AboutPage {
-    var updateDetail: String {
-        let when = updater.lastChecked.map { L("上次檢查：", "Last checked: ") + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""
-        switch updater.state {
-        case .idle: return when.isEmpty ? L("按「檢查更新」看看有沒有新版本。", "Click Check for updates to see if there's a new version.") : when
-        case .upToDate: return L("已經是最新版本。", "You're on the latest version.") + (when.isEmpty ? "" : " " + when)
-        case .available(let v): return L("有新版本 \(v)。按「更新」可以看更新內容並安裝，裝好會自動重新打開。", "Version \(v) is available. Click Update to see what's new and install it; the app reopens when it's done.")
-        case .failed(let why): return L("檢查失敗：\(why)", "Check failed: \(why)")
-        }
-    }
-}
-
 // MARK: - Connections
 
 struct ConnectionsPage: View {
-    @ObservedObject private var store = appTuning
+    @ObservedObject var store: TuningStore
+    @ObservedObject private var usage = UsageMonitor.shared
+    @State private var advanced = false
     @State private var status = ClaudeCodeLink.status()
+    @State private var antigravityStatus: AntigravityLink.Status? = AntigravityLink.fastStatus()
     @State private var confirm = false
     @State private var error: String?
 
+    private var claudeConnected: Bool { status == .connected || status == .outdated }
+    private var antigravityConnected: Bool { antigravityStatus == .connected || antigravityStatus == .outdated }
+    private var codexConnected: Bool { CodexWatcher.available }
+
+    private func isConnected(_ brand: AgentBrand) -> Bool {
+        switch brand {
+        case .claude: return claudeConnected
+        case .antigravity: return antigravityConnected
+        case .codex: return codexConnected
+        }
+    }
+
+    private var enabledConnectedCount: Int {
+        AgentBrand.allCases.filter { isConnected($0) && store.t.shows($0) }.count
+    }
+
+    // 限制：未連接的工具強制灰態不可選（且視為關閉）；已連接的工具最多只能同時開啟 2 個（已滿 2 個時第 3 個灰掉不可開，除非先關掉其中一個）
+    private func isToggleDisabled(_ brand: AgentBrand) -> Bool {
+        if !isConnected(brand) { return true }
+        if !store.t.shows(brand) && enabledConnectedCount >= 2 { return true }
+        return false
+    }
+
+    private func toolBinding(_ brand: AgentBrand) -> Binding<Bool> {
+        Binding(
+            get: { isConnected(brand) && store.t.shows(brand) },
+            set: { newValue in
+                guard isConnected(brand) else { return }
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.78)) {
+                    if newValue && enabledConnectedCount >= 2 { return }
+                    store.t.setVisible(newValue, for: brand)
+                }
+            }
+        )
+    }
+
+    private func normalizeToolSelection() {
+        var next = store.t
+        for brand in AgentBrand.allCases {
+            // 若 Antigravity 狀態仍在載入中（nil），不要誤關使用者的開關
+            if brand == .antigravity && antigravityStatus == nil { continue }
+            if !isConnected(brand) && next.shows(brand) {
+                next.setVisible(false, for: brand)
+            }
+        }
+        // 若同時有 3 個已連接且都開著，保留優先的 2 個（Antigravity + Codex 或前兩個），自動關掉第 3 個
+        let active = [AgentBrand.antigravity, .codex, .claude].filter { isConnected($0) && next.shows($0) }
+        if active.count > 2 {
+            for extra in active.dropFirst(2) {
+                next.setVisible(false, for: extra)
+            }
+        }
+        if next.toolSelection != .automatic {
+            next.toolSelection = .automatic
+        }
+        if next != store.t {
+            store.t = next
+        }
+    }
+
     var body: some View {
+        SettingSection(title: L("小島顯示", "Island display")) {
+            ToggleRow(title: L("收合時常駐顯示額度摘要", "Always show quota when collapsed"),
+                      detail: L("關閉時平時只顯示圖示，滑鼠移上去才彈性展開額度摘要。下方最多可同時開啟兩個已連接的工具。",
+                                "When off, only icons show until you hover. Up to two connected tools below can be shown at once."),
+                      last: true, isOn: $store.t.showCompactQuota)
+        }
+
+        SettingSection(title: L("額度資料", "Quota data")) {
+            ForEach(usage.displayedProviders) { provider in
+                SettingRow(title: provider.brand.name,
+                           detail: [provider.quotaSource, provider.quotaUpdatedText, provider.quotaStatus]
+                            .compactMap { $0 }.joined(separator: " · ")) {
+                    EmptyView()
+                }
+            }
+            SettingRow(title: L("刷新額度", "Refresh quota"), last: true) {
+                Button {
+                    usage.refreshFromDisk(force: true)
+                } label: {
+                    ZStack {
+                        Text(L("正在刷新…", "Refreshing…")).hidden().accessibilityHidden(true)
+                        Text(L("立即刷新", "Refresh now")).hidden().accessibilityHidden(true)
+                        Text(usage.isRefreshingQuota ? L("正在刷新…", "Refreshing…") : L("立即刷新", "Refresh now"))
+                    }
+                }
+                .disabled(usage.isRefreshingQuota)
+                .transaction { $0.animation = nil }
+            }
+        }
+
         SettingSection(title: "Claude Code",
                        footer: L("已經開著的 Claude Code 要重新開，才會開始通知小島。hook 用 macOS 內建的 python3 執行；第一次用時，系統可能會請你安裝「命令列開發工具」。", "Restart any Claude Code session that's already open before it starts reporting to the island. The hook runs with macOS's built-in python3; the first time, macOS may ask you to install the Command Line Developer Tools.")) {
-            let hasClaudeHooks = status == .connected || status == .outdated
-            SettingRow(title: title, detail: detail, last: !hasClaudeHooks) {
+            let hasClaudeHooks = claudeConnected
+            SettingRow(title: title, detail: detail) {
                 switch status {
                 case .connected: Button(L("中斷連接", "Disconnect")) { run(ClaudeCodeLink.disconnect) }
                 case .disconnected: Button(L("連接…", "Connect…")) { confirm = true }
@@ -703,32 +702,59 @@ struct ConnectionsPage: View {
                 case .noClaudeCode: Button(L("重新檢查", "Check again")) { status = ClaudeCodeLink.status() }
                 }
             }
+            ToggleRow(title: L("在小島顯示 Claude Code", "Show Claude Code on the island"),
+                      detail: !hasClaudeHooks
+                          ? L("連接後才能開啟顯示。", "Connect first to enable on the island.")
+                          : (isToggleDisabled(.claude) ? L("最多同時顯示兩個工具，請先關閉另一個工具。", "Up to two tools can be shown at once.") : nil),
+                      last: !hasClaudeHooks,
+                      disabled: isToggleDisabled(.claude),
+                      isOn: toolBinding(.claude))
             if hasClaudeHooks {
-                SliderSettingRow(title: L("閒置後判定為暫停", "Mark as paused after inactivity"),
-                                 detail: L("設為 0 會停用這項判定。", "Set to 0 to turn this detection off."),
-                                 last: true, value: $store.t.idlePause, range: 0...60, unit: L("秒", "s"))
+                DisclosureGroup(L("進階", "Advanced"), isExpanded: $advanced) {
+                    SliderSettingRow(title: L("閒置後判定為暫停", "Mark as paused after inactivity"),
+                                     detail: L("設為 0 會停用這項判定。", "Set to 0 to turn this detection off."),
+                                     last: true, value: $store.t.idlePause, range: 0...60, unit: L("秒", "s"))
+                }
+                .font(.system(size: 13))
+                .padding(.vertical, 10)
+                .padding(.horizontal, 14)
             }
         }
         .alert(L("連接 Claude Code", "Connect Claude Code"), isPresented: $confirm) {
             Button(L("連接", "Connect")) { run(ClaudeCodeLink.connect) }
             Button(L("取消", "Cancel"), role: .cancel) {}
         } message: {
-            Text(L("會在 ~/.claude/settings.json 加上小島的 hook（UserPromptSubmit、PreToolUse、PostToolUse、Stop、SessionEnd、Notification 各一條），其他設定都不會動。寫入前會先把原檔備份成 settings.json.agent-island-backup。", "This adds the island's hooks to ~/.claude/settings.json (one each for UserPromptSubmit, PreToolUse, PostToolUse, Stop, SessionEnd and Notification) and leaves your other settings alone. The original file is backed up to settings.json.agent-island-backup first."))
+            Text(L("會在 ~/.claude/settings.json 加上小島的 hook（UserPromptSubmit、PreToolUse、PostToolUse、Stop、SessionEnd、Notification 各一條），其他設定都不會動。寫入前會先把原檔備份成 settings.json.agent-bar-backup。", "This adds Agent Bar's hooks to ~/.claude/settings.json (one each for UserPromptSubmit, PreToolUse, PostToolUse, Stop, SessionEnd and Notification) and leaves your other settings alone. The original file is backed up to settings.json.agent-bar-backup first."))
         }
         .alert(L("沒辦法完成", "Couldn't finish"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button(L("好", "OK")) {}
         } message: { Text(error ?? "") }
-        .onAppear { status = ClaudeCodeLink.status() }
+        .onAppear {
+            status = ClaudeCodeLink.status()
+            normalizeToolSelection()
+        }
+        .onChange(of: status) { _, _ in normalizeToolSelection() }
+        .onChange(of: antigravityStatus) { _, _ in normalizeToolSelection() }
 
-        AntigravityConnection()
+        AntigravityConnection(
+            status: $antigravityStatus,
+            disabled: isToggleDisabled(.antigravity),
+            limitHint: antigravityConnected && isToggleDisabled(.antigravity),
+            visible: toolBinding(.antigravity)
+        )
 
         SettingSection(title: "Codex",
                        footer: L("讀 Codex 自己寫的工作紀錄（~/.codex/sessions），不用另外設定、不花 token。紀錄格式不是公開規格，Codex 改版時可能要更新小島。",
                                  "Reads the work log Codex writes itself (~/.codex/sessions): no setup, no tokens. The log format isn't a public spec, so a Codex update may need an island update.")) {
-            ToggleRow(title: L("也顯示 Codex 的任務", "Show Codex tasks too"),
-                      detail: CodexWatcher.available ? L("有找到 Codex。", "Codex found on this Mac.")
-                                                     : L("這台 Mac 還沒有 Codex 的紀錄。", "No Codex logs on this Mac yet."),
-                      last: true, isOn: $store.t.codexEnabled)
+            ToggleRow(title: L("在小島顯示 Codex", "Show Codex on the island"),
+                      detail: !codexConnected
+                          ? L("這台 Mac 還沒有 Codex 的紀錄，有紀錄後才能開啟。", "No Codex logs on this Mac yet.")
+                          : (isToggleDisabled(.codex)
+                              ? L("最多同時顯示兩個工具，請先關閉另一個工具。", "Up to two tools can be shown at once.")
+                              : L("有找到 Codex。", "Codex found on this Mac.")),
+                      last: true,
+                      disabled: isToggleDisabled(.codex),
+                      isOn: toolBinding(.codex))
         }
 
     }
@@ -754,19 +780,26 @@ struct ConnectionsPage: View {
     private func run(_ f: () throws -> Void) {
         do { try f() } catch { self.error = error.localizedDescription }
         status = ClaudeCodeLink.status()
+        if status == .connected && enabledConnectedCount < 2 {
+            store.t.claudeVisible = true
+        }
+        normalizeToolSelection()
         UsageMonitor.shared.refreshFromDisk()
     }
 }
 
 private struct AntigravityConnection: View {
-    @State private var status: AntigravityLink.Status?
+    @Binding var status: AntigravityLink.Status?
+    let disabled: Bool
+    let limitHint: Bool
+    @Binding var visible: Bool
     @State private var busy = false
     @State private var error: String?
 
     var body: some View {
         SettingSection(title: "Antigravity",
                        footer: L("桌面版與 CLI 共用 ~/.gemini/config/hooks.json。連接後開一個新會話，任務狀態就會顯示在小島上。", "The desktop app and CLI share ~/.gemini/config/hooks.json. Start a new conversation after connecting to show its task on the island.")) {
-            SettingRow(title: title, detail: error, last: true) {
+            SettingRow(title: title, detail: error) {
                 switch status {
                 case .connected:
                     Button(L("中斷連接", "Disconnect")) { Task { await update(.uninstall) } }
@@ -779,6 +812,13 @@ private struct AntigravityConnection: View {
                         .disabled(busy)
                 }
             }
+            ToggleRow(title: L("在小島顯示 Antigravity", "Show Antigravity on the island"),
+                      detail: (status != .connected && status != .outdated)
+                          ? L("連接後才能開啟顯示。", "Connect first to enable on the island.")
+                          : (limitHint ? L("最多同時顯示兩個工具，請先關閉另一個工具。", "Up to two tools can be shown at once.") : nil),
+                      last: true,
+                      disabled: disabled,
+                      isOn: $visible)
         }
         .task { await update(.status) }
     }
@@ -799,7 +839,11 @@ private struct AntigravityConnection: View {
         busy = true
         defer { busy = false }
         do {
-            status = try await Task.detached { try AntigravityLink.run(action) }.value
+            let newStatus = try await Task.detached { try AntigravityLink.run(action) }.value
+            status = newStatus
+            if action == .install && newStatus == .connected {
+                visible = true
+            }
             error = nil
         } catch {
             self.error = error.localizedDescription
@@ -810,11 +854,11 @@ private struct AntigravityConnection: View {
 // 第三方授權：打包在 app 裡的 THIRD_PARTY_NOTICES.md（MIT 要求散布時附上原作者的版權聲明）
 struct LicensesView: View {
     @Environment(\.dismiss) private var dismiss
-    // 先放 Agent Island 自己的 MIT 授權，再接用到的第三方元件授權
+    // 先放 Agent Bar 自己的 MIT 授權，再接用到的第三方元件授權
     private let text: String = {
         let own = Bundle.main.url(forResource: "LICENSE", withExtension: nil).flatMap { try? String(contentsOf: $0, encoding: .utf8) }
         let third = Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md").flatMap { try? String(contentsOf: $0, encoding: .utf8) }
-        let parts = [own.map { "# Agent Island\n\n" + $0 }, third].compactMap { $0 }
+        let parts = [own.map { "# Agent Bar\n\n" + $0 }, third].compactMap { $0 }
         return parts.isEmpty ? L("找不到授權檔案。", "License file not found.") : parts.joined(separator: "\n\n")
     }()
 
@@ -831,29 +875,5 @@ struct LicensesView: View {
         }
         .padding(20)
         .frame(width: 560, height: 460)
-    }
-}
-
-// 標題列的更新按鈕：有新版本時才出現，按了打開 Sparkle 的更新視窗
-private struct UpdateBadge: View {
-    @ObservedObject private var updater = Updater.shared
-    @State private var hover = false
-
-    var body: some View {
-        if let v = updater.latestVersion {
-            Button { updater.checkNow() } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "arrow.down.circle.fill").font(.system(size: 12, weight: .semibold))
-                    Text(L("更新到 \(v)", "Update to \(v)")).font(.system(size: 12, weight: .semibold))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 10)
-                .frame(height: 26)
-                .background(Capsule().fill(SettingsStyle.accent.opacity(hover ? 1 : 0.88)))
-            }
-            .buttonStyle(.plain)
-            .onHover { hover = $0 }
-            .help(L("有新版本，按這裡看更新內容並安裝", "A new version is available. Click to see what's new and install it."))
-        }
     }
 }

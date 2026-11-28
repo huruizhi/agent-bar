@@ -1,58 +1,22 @@
-# Agent Island
+# Agent Bar
 
 **English** ｜ [繁體中文](README.zh-TW.md)
 
 **Version 1.0.4** · macOS 14+ · Apple silicon & Intel · [MIT License](LICENSE) · [Changelog](CHANGELOG.md)
 
-<p align="center"><img src="docs/demo-en.gif" width="460" alt="Agent Island: a status island growing out of the MacBook notch, showing Thinking, Reading file, Editing file, Running command, then Done"></p>
+Agent Bar shows activity and quota for Claude Code, Codex, and Antigravity near the top of your Mac's display. The strip stays narrow while tools work. Their icons spin in place, and a green dot marks finished background work.
 
-See what your AI agent (Claude Code or Codex) is doing at a glance, right in your MacBook's notch.
+## Install this fork
 
-It stays tucked into the notch when idle. When Claude Code starts working, it grows out of the notch and shows the file being read, the command being run and the tokens generated this turn, with a pixel cat below acting out each state. When the work is done, it shrinks back into the notch.
+Run \`./build.sh\` from the checkout to build and install to \`/Applications\`. Agent Bar requires macOS 14 or later. The hooks use the system's \`python3\`, which may need the Command Line Tools.
 
-## Who it's for
+## Using the island
 
-| If you… | Agent Island helps you… |
-| --- | --- |
-| send Claude Code or Codex a prompt and switch to something else | see at a glance whether it's still thinking, reading, editing or running a command |
-| run several sessions at once | swipe between them right on the notch |
-| keep missing when a task finishes | get a done animation, a sound and a notification that takes you back to the right Terminal tab |
-| hit usage limits or login / network errors | see the cause and what to do next, without digging through the terminal |
-
-It only shows status. It doesn't run commands, change your code, or talk to any AI on its own.
-
-## Install
-
-1. Download the latest `Agent-Island-x.y.z.zip` from [Releases](https://github.com/1413jean/agent-island/releases), unzip it and drag **Agent Island.app** into Applications.
-2. First launch: right-click the app → **Open** → **Open** again. The app isn't notarized by Apple, so macOS warns that it can't verify the developer the first time; after that it opens normally.
-3. The app opens the **Connections** page in Settings. Click **Connect…**. Restart any Claude Code session that's already open and it will start showing up.
-
-Requires macOS 14 or later, on Apple silicon or Intel. The hook runs with macOS's `python3` (already there if you've installed git; if not, macOS asks you to install the Command Line Tools the first time).
-
-It checks for updates every hour (via [Sparkle](https://sparkle-project.org)). When a new version is out, an **Update** button shows up at the top of Settings and in the menu. Click it to see what's new and install; the app relaunches by itself. Every update is signed, and the app won't install one whose signature doesn't match. Turn automatic checks off in Settings → About.
-
-## What you'll see on the island
-
-| State | When | What the cat does |
-| --- | --- | --- |
-| Thinking | After you send a prompt, and between tools | Sits and thinks, with a "…" bubble |
-| Reading / Searching | Read, Grep, Glob, WebFetch | Strolls along |
-| Editing / Writing | Edit, Write, Agent | Bats a ball of yarn |
-| Running command | Bash | Runs at full speed while the scenery scrolls |
-| Done | The reply is finished | Hops twice, sits down and shows a heart |
-| Paused | You pressed Esc, or cancelled right after sending (detected after a few silent seconds) | Stretches |
-| Usage limit reached | You're out of usage; shows when it resets | Lies flat on the ground |
-| Login required / Connection lost… | Sign-in expired, network down and other API errors; shows the cause and what to do | Arches its back in fright |
-| Stopped / Ready | Session ended / nothing running | Curls up and sleeps |
-
-The icon next to the state comes in two styles, **Orb** (a 3D dotted sphere of light) and **Pixel** (a 5×5 dot animation), with the same colors: blue while working, white when idle, green when done, red on errors.
-
-- **Multiple tasks**: with several Claude Code sessions open, hover over the island and swipe left or right with two fingers on the trackpad.
-- **Right-click**: right-click the island to dismiss the current task.
-- **Moves aside on hover**: move the mouse over the expanded island and it shrinks back into the notch so you can click what's underneath.
-- **Multiple displays**: touch the top edge of another display with the mouse and the island moves there.
-- **Codex**: if you also use Codex, its tasks show up on the island too (it reads the logs in `~/.codex/sessions`; nothing to set up).
-- **Done notification and sound**: when a task finishes you get a system notification (click it to return to that Terminal tab) and a sound, which you can change.
+- Click the strip to open your quota panel. Click its top again or click outside to close it.
+- Swipe left or right on the open island to switch between quota and active tasks. Right-click to dismiss the current task.
+- Drag the top of the island left or right to move it. On multiple displays, the default is to switch when your pointer touches the top edge of another display.
+- Click **Weekly Report** in the quota panel to view and share local Claude Code and Codex token usage.
+- Completion notifications and sounds can be configured in Settings. Clicking a completion notification returns to that task's terminal or app when available.
 
 ## Settings
 
@@ -60,16 +24,12 @@ Menu bar cat icon → **Settings…** (⌘,):
 
 | Page | What's there |
 | --- | --- |
-| General | Language (Auto / 中文(简) / 中文(繁) / English), launch at login, display mode (compact / auto / always / on hover), multiple displays, move aside on hover, auto-pause when nothing happens after sending, reset appearance |
-| Connections | Connect or disconnect Claude Code and Antigravity, or show Codex tasks from its local logs |
-| Notifications | Pop up when a task ends, system notifications, done sound |
-| Appearance | What to show (detail, state text, token count; turn all off for the smallest island), icon style, cat scene, bottom glow, font sizes |
-| Size & Frame | Width, padding, line spacing, notch curve, corner radius, bounce |
-| About | Version, check for updates, licenses, quit |
+| General | Language, launch at login, display switching and horizontal position |
+| Tools & Quota | Show up to two tools automatically or choose a fixed pair. Manage connections, collapsed quota summaries, sources, update times, and manual refresh |
+| Notifications | Completion badges, system notifications and sounds |
+| About | Version, source code and licenses |
 
-In the default **Compact** display mode, agent icons spin in place in a narrow strip while tasks run. Click the notch to open quotas, then click its top again or click outside to close. Swipe between quotas and active tasks.
-
-To connect the Antigravity desktop app and CLI, choose **Connections → Antigravity → Connect**, then start a new Antigravity conversation. Both clients load the same [official hooks](https://antigravity.google/docs/hooks) from `~/.gemini/config/hooks.json`. Agent Island displays model activity, tool activity, and the final status for each conversation.
+To connect the Antigravity desktop app and CLI, choose **Tools & Quota → Antigravity → Connect**, then start a new Antigravity conversation. Both clients load the same [official hooks](https://antigravity.google/docs/hooks) from `~/.gemini/config/hooks.json`. Agent Bar displays model activity, tool activity, and the final status for each conversation.
 
 The Antigravity quota panel reads the signed-in `agy` CLI's [official quota data](https://antigravity.google/docs/cli/statusline/). It shows usage and reset times by model group when the CLI returns them.
 
@@ -80,37 +40,35 @@ Menu bar icon → **Quit** (⌘Q) closes it; open it again from Applications or 
 ```
 Claude Code hook ──> island_hook.py (bundled in the app) ──> ~/.claude/tools/island/sessions/<session_id>.json
                                                                               │
-                                        Agent Island (reads every 0.15 s) <──┘
+                                        Agent Bar (reads every 0.15 s) <──┘
 ```
 
 - **Connect** adds one hook each to `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`, `SessionEnd` and `Notification` (`idle_prompt`) in `~/.claude/settings.json`, touching only its own entries. It backs the file up to `settings.json.agent-island-backup` before writing.
 - Interruptions, usage limits, API errors and token counts are read by the app straight from Claude Code's transcript.
-- Appearance settings are stored in `~/.claude/tools/island/tuning.json`.
+- Settings are stored in `~/.claude/tools/island/tuning.json`.
 
 ## Privacy
 
-- **Nothing leaves your Mac.** The island only reads local files: the state files written by the Claude Code hook, Claude Code's transcripts and Codex's logs. Everything is processed on your machine.
-- **No tokens spent, no AI calls.** Everything it shows comes from the files above.
-- Agent Island checks GitHub Releases for updates. The signed-in Antigravity CLI handles requests for official Antigravity quota. The island does not send your local task history.
+- Task states and usage logs are processed on your Mac. The signed-in Antigravity CLI handles the official quota request.
 - The island stores its settings and task states in `~/.claude/tools/island/`. Connecting Claude Code or Antigravity adds the island's hooks to that client's settings and backs up any existing settings file before changing it.
 
 ## Update, uninstall and report issues
 
-**Update:** Agent Island checks for updates every hour. When a new version is out, click **Update** at the top of Settings or in the menu. You can also check manually in Settings → About, or download the zip from [Releases](https://github.com/1413jean/agent-island/releases). See what changed in the [Changelog](CHANGELOG.md).
+**Update:** Run \`./build.sh\` from the updated checkout. See the [Changelog](CHANGELOG.md) for previous releases.
 
 **Uninstall:**
 
 1. Settings → **Connections** → **Disconnect** (removes the island's hooks from `~/.claude/settings.json`; your other settings stay).
 2. Settings → General → turn off **Launch at login**, then menu bar icon → **Quit**.
-3. Drag **Agent Island.app** to the Trash.
+3. Drag **Agent Bar.app** to the Trash.
 4. Optional: delete `~/.claude/tools/island/` (the island's own settings and status files).
 
-**Report issues:** open an [Issue](https://github.com/1413jean/agent-island/issues) with your Agent Island version (Settings → About), macOS version, Apple silicon or Intel, whether it's Claude Code or Codex, what you did, and what you expected vs. what happened. Please don't paste private conversations, code or file paths in a public issue.
+**Report issues:** open an [Issue](https://github.com/1413jean/agent-island/issues) with your Agent Bar version (Settings → About), macOS version, Apple silicon or Intel, whether it's Claude Code or Codex, what you did, and what you expected vs. what happened. Please don't paste private conversations, code or file paths in a public issue.
 
 ## Development
 
 ```sh
-./build.sh                           # test build: build, install to ~/Applications, relaunch
+./build.sh                           # test build: build, install to /Applications, relaunch
 ./release.sh 1.1.0 "What's new"      # bump version, zip, sign, write appcast.xml, tag, upload to GitHub Releases
 ```
 
@@ -118,6 +76,6 @@ Claude Code hook ──> island_hook.py (bundled in the app) ──> ~/.claude/t
 
 ## License
 
-Agent Island is released under the [MIT License](LICENSE): you can use it for free, modify it, share it and use it commercially, as long as you keep the copyright and license notice.
+Agent Bar is released under the [MIT License](LICENSE): you can use it for free, modify it, share it and use it commercially, as long as you keep the copyright and license notice.
 
 Open-source components it uses, and their notices, are listed in `THIRD_PARTY_NOTICES.md` (in the app: Settings → About → View licenses…).

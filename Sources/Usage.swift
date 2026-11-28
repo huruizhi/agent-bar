@@ -46,7 +46,7 @@ enum AgentBrand: String, CaseIterable, Identifiable {
 // 1:1 精確向量繪製各家 Agent 官方輪廓（24×24 viewBox 預先轉為 M/L/C/Z 路徑並快取，任意尺寸與旋轉角度皆銳利無鋸齒）：
 // - Claude：官方 12 芒非對稱手繪星芒（#CC785C）
 // - Codex：OpenAI 交織六瓣迴旋結（奇偶填充鏤空中心六邊形，#5AA8F0）
-// - Antigravity：官方流線拱翼 A 字絲帶標誌（#7B8CFF）
+// - Antigravity：Gemini 四角星芒標誌（#7B8CFF）
 enum AgentVectorPaths {
     static let claude = parse(
         "M4.714 15.956 L9.432 13.308 L9.511 13.078 L9.431 12.95 L9.201 12.95 L8.411 12.902 L5.716 12.829 L3.379 12.732 L1.114 12.61 L0.544 12.489 L0.009 11.785 L0.064 11.432 L0.544 11.111 L1.229 11.171 L2.747 11.275 L5.024 11.432 L6.675 11.53 L9.122 11.785 L9.511 11.785 L9.565 11.627 L9.432 11.53 L9.329 11.432 L6.973 9.836 L4.423 8.148 L3.087 7.176 L2.365 6.685 L2 6.223 L1.842 5.215 L2.498 4.493 L3.378 4.553 L3.602 4.614 L4.495 5.3 L6.401 6.776 L8.891 8.609 L9.255 8.913 L9.401 8.809 L9.419 8.737 L9.255 8.463 L7.901 6.017 L6.456 3.527 L5.812 2.495 L5.642 1.876 C5.578 1.638 5.543 1.393 5.539 1.147 L6.287 0.133 L6.7 0 L7.695 0.134 L8.115 0.498 L8.734 1.913 L9.735 4.14 L11.29 7.17 L11.745 8.068 L11.988 8.9 L12.078 9.155 L12.237 9.155 L12.237 9.01 L12.364 7.304 L12.601 5.209 L12.831 2.514 L12.911 1.754 L13.287 0.844 L14.034 0.352 L14.617 0.632 L15.097 1.317 L15.03 1.761 L14.744 3.612 L14.186 6.515 L13.821 8.457 L14.034 8.457 L14.277 8.215 L15.26 6.909 L16.912 4.845 L17.64 4.025 L18.49 3.121 L19.037 2.69 L20.069 2.69 L20.828 3.819 L20.488 4.985 L19.425 6.332 L18.545 7.474 L17.282 9.174 L16.492 10.534 L16.566 10.644 L16.754 10.624 L19.607 10.018 L21.149 9.738 L22.989 9.423 L23.821 9.811 L23.911 10.206 L23.584 11.013 L21.617 11.499 L19.31 11.961 L15.874 12.774 L15.831 12.804 L15.88 12.865 L17.428 13.011 L18.09 13.047 L19.71 13.047 L22.728 13.272 L23.518 13.794 L23.991 14.432 L23.911 14.917 L22.698 15.537 L21.058 15.148 L17.233 14.238 L15.923 13.909 L15.74 13.909 L15.74 14.019 L16.833 15.087 L18.836 16.897 L21.344 19.227 L21.471 19.805 L21.15 20.26 L20.81 20.211 L18.606 18.554 L17.756 17.807 L15.831 16.187 L15.704 16.187 L15.704 16.357 L16.147 17.006 L18.49 20.527 L18.612 21.607 L18.442 21.96 L17.835 22.173 L17.167 22.051 L15.795 20.127 L14.38 17.959 L13.239 16.016 L13.099 16.096 L12.425 23.35 L12.109 23.72 L11.381 24 L10.774 23.539 L10.452 22.792 L10.774 21.316 L11.162 19.392 L11.478 17.862 L11.763 15.962 L11.933 15.33 L11.921 15.288 L11.781 15.306 L10.349 17.273 L8.169 20.218 L6.445 22.063 L6.032 22.227 L5.316 21.857 L5.382 21.195 L5.783 20.606 L8.169 17.57 L9.608 15.688 L10.537 14.602 L10.531 14.444 L10.476 14.444 L4.138 18.56 L3.008 18.706 L2.523 18.25 L2.583 17.504 L2.814 17.261 L4.721 15.949 Z"
@@ -57,7 +57,7 @@ enum AgentVectorPaths {
     )
 
     static let antigravity = parse(
-        "M19.94 20.59 C21.03 21.41 22.67 20.86 21.17 19.36 C16.67 15 17.62 3 12.03 3 C6.44 3 7.39 15 2.89 19.36 C1.25 21 3.03 21.41 4.12 20.59 C8.35 17.73 8.07 12.68 12.03 12.68 C15.99 12.68 15.71 17.73 19.94 20.59 Z"
+        "M12 0.75 C12.42 6.82 17.18 11.58 23.25 12 C17.18 12.42 12.42 17.18 12 23.25 C11.58 17.18 6.82 12.42 0.75 12 C6.82 11.58 11.58 6.82 12 0.75 Z"
     )
 
     static func path(for brand: AgentBrand) -> CGPath {
@@ -111,19 +111,42 @@ struct AgentMarkView: View {
     }
 }
 
-// 連續平滑旋轉控制器：保存累積角度，開始／停止旋轉時不會跳回 0 度
+// 連續平滑旋轉控制器：停止旋轉時繼續順著原方向減速轉回 0 度（豎直正位），不會歪著停住也不會突兀跳回
 final class SpinTracker {
     var angle: Double = 0
     var lastTime: Double = 0
 
-    func step(now: Double, spinning: Bool, speedDegPerSec: Double, reverse: Bool) -> Double {
+    func isSettling(period: Double) -> Bool {
+        let norm = ((angle.truncatingRemainder(dividingBy: period)) + period).truncatingRemainder(dividingBy: period)
+        return norm > 0.3 && norm < (period - 0.3)
+    }
+
+    func step(now: Double, spinning: Bool, speedDegPerSec: Double, reverse: Bool, brand: AgentBrand) -> Double {
         if lastTime == 0 { lastTime = now }
         let dt = now - lastTime
         lastTime = now
-        if spinning, dt > 0, dt < 0.25 {
-            let dir: Double = reverse ? -1 : 1
+        guard dt > 0, dt < 0.25 else { return angle }
+        let dir: Double = reverse ? -1 : 1
+        if spinning {
             angle = (angle + dir * speedDegPerSec * dt).truncatingRemainder(dividingBy: 360)
+            return angle
         }
+        // 停止後順著旋轉方向平滑減速對齊到下一個對稱正位（Gemini 四角星每 90° 即完全豎直正位，其餘對齊 360°）
+        let period: Double = brand == .antigravity ? 90.0 : 360.0
+        let norm = ((angle.truncatingRemainder(dividingBy: period)) + period).truncatingRemainder(dividingBy: period)
+        let remaining = reverse ? norm : (norm == 0 ? 0 : period - norm)
+        if remaining <= 0.4 {
+            angle = 0
+            return 0
+        }
+        let settleSpeed = max(55.0, min(speedDegPerSec * 1.4, remaining * 5.0))
+        let delta = min(remaining, settleSpeed * dt)
+        let next = norm + dir * delta
+        if (reverse && next <= 0.4) || (!reverse && next >= period - 0.4) {
+            angle = 0
+            return 0
+        }
+        angle = next
         return angle
     }
 }
@@ -137,6 +160,7 @@ struct SpinningAgentIcon: View {
     var badge: WingBadge = .none
     var usePhaseColor: Bool = false
     @State private var tracker = SpinTracker()
+    @State private var settling = false
 
     enum WingBadge: Equatable {
         case none
@@ -157,11 +181,12 @@ struct SpinningAgentIcon: View {
     var body: some View {
         // 參考 agent-island.dev：3.8s 轉一圈（約 95°/s），越忙稍微加快
         let baseSpeed = 95.0 + 55.0 * orbEnergy
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !spinning)) { ctx in
-            let deg = spinning
+        let animating = spinning || settling
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !animating)) { ctx in
+            let deg = animating
                 ? tracker.step(now: ctx.date.timeIntervalSinceReferenceDate,
-                               spinning: true, speedDegPerSec: baseSpeed, reverse: reverse)
-                : tracker.angle
+                               spinning: spinning, speedDegPerSec: baseSpeed, reverse: reverse, brand: brand)
+                : 0
             ZStack(alignment: .bottomTrailing) {
                 AgentMarkView(brand: brand, size: size, tintOverride: tint)
                     .rotationEffect(.degrees(deg))
@@ -176,18 +201,21 @@ struct SpinningAgentIcon: View {
                         .offset(x: 1.5, y: 1.5)
                 }
             }
+            .onChange(of: deg == 0 && !spinning) { _, settled in
+                if settled && settling { settling = false }
+            }
         }
         .frame(width: size, height: size)
         .onChange(of: spinning) { _, now in
             tracker.lastTime = Date.timeIntervalSinceReferenceDate
-            if !now { _ = tracker.step(now: Date.timeIntervalSinceReferenceDate, spinning: false, speedDegPerSec: 0, reverse: reverse) }
+            if !now { settling = tracker.isSettling(period: brand == .antigravity ? 90.0 : 360.0) }
         }
     }
 }
 
 // MARK: - 用量與任務提醒資料模型
 
-struct UsageWindow: Equatable, Identifiable {
+struct UsageWindow: Codable, Equatable, Identifiable {
     var id: String
     var titleZh: String
     var titleEn: String
@@ -238,6 +266,30 @@ struct ProviderSnapshot: Equatable, Identifiable {
     var unreadDone: String? = nil       // 剛在背景完成的任務摘要（使用者還沒查看）
     var hasError: Bool = false
     var lastActivity: Date = .distantPast
+    var quotaUpdatedAt: Date?
+    var quotaRefreshFailed = false
+
+    var quotaSource: String {
+        switch brand {
+        case .claude: return L("Claude Code 本機估算", "Claude Code local estimate")
+        case .codex: return L("Codex 本機額度紀錄", "Codex local quota log")
+        case .antigravity: return L("Antigravity 官方 CLI", "Official Antigravity CLI")
+        }
+    }
+
+    var quotaUpdatedText: String {
+        guard let quotaUpdatedAt else { return L("尚無額度更新", "No quota update yet") }
+        let date = quotaUpdatedAt.formatted(date: .abbreviated, time: .shortened)
+        return L("上次更新 \(date)", "Last updated \(date)")
+    }
+
+    var quotaStatus: String? {
+        if quotaRefreshFailed {
+            return windows.isEmpty ? L("額度讀取失敗", "Could not read quota")
+                : L("刷新失敗，顯示上次資料", "Refresh failed. Showing previous data.")
+        }
+        return windows.isEmpty ? L("額度暫不可用", "Quota unavailable") : nil
+    }
 
     var id: String { brand.rawValue }
     var isWorking: Bool { activeTasks > 0 }
@@ -249,17 +301,39 @@ struct ProviderSnapshot: Equatable, Identifiable {
         return groups
     }
 
-    // 劉海側翼優先顯示最緊迫（百分比最高）的那個視窗
+    // 劉海側翼顯示的主視窗：Antigravity 固定展示 Gemini 模型的使用量（優先 5 小時視窗，其次最緊迫的 Gemini 視窗）
     var headlineWindow: UsageWindow? {
-        windows.max(by: { $0.usedPercent < $1.usedPercent }) ?? windows.first
+        if brand == .antigravity {
+            let gemini = windows.filter { $0.id.hasPrefix("gemini-") || $0.quotaGroup == "Gemini" }
+            if let g5h = gemini.first(where: { $0.id == "gemini-5h" }) { return g5h }
+            if let bestGemini = gemini.max(by: { $0.usedPercent < $1.usedPercent }) { return bestGemini }
+        }
+        return windows.max(by: { $0.usedPercent < $1.usedPercent }) ?? windows.first
     }
 }
 
-func fmtCompactTokens(_ n: Int) -> String {
-    if n >= 1_000_000_000 { return String(format: "%.1fB", Double(n) / 1_000_000_000) }
-    if n >= 1_000_000 { return String(format: "%.1fM", Double(n) / 1_000_000) }
-    if n >= 1_000 { return String(format: "%.0fk", Double(n) / 1_000) }
-    return "\(n)"
+private let quotaCachePath = islandDataDir + "/quota-cache.json"
+
+private struct PersistedQuotaCache: Codable {
+    struct Entry: Codable {
+        var available: Bool
+        var planTag: String
+        var windows: [UsageWindow]
+        var lastActivity: Date
+        var quotaUpdatedAt: Date?
+    }
+    var providers: [String: Entry] = [:]
+    var antigravityQuota: AntigravityPersisted?
+
+    struct AntigravityPersisted: Codable {
+        var plan: String
+        var buckets: [String: AntigravityBucketPersisted]
+        var received: Date
+    }
+    struct AntigravityBucketPersisted: Codable {
+        var remainingFraction: Double
+        var resetTime: String?
+    }
 }
 
 // MARK: - UsageMonitor（讀 Codex rate_limits、Claude 會話統計與 Antigravity CLI 額度）
@@ -272,14 +346,19 @@ final class UsageMonitor: ObservableObject {
         .codex: ProviderSnapshot(brand: .codex),
         .antigravity: ProviderSnapshot(brand: .antigravity),
     ]
-    @Published var lastSynced: Date = Date()
-    @Published var demoOverride: Bool = false
 
     private var scanTimer: Timer?
     private let queue = DispatchQueue(label: "agent-island.usage", qos: .utility)
     private var scanning = false
+    private var refreshingAntigravity = false
+    private var manualScanPending = false
+    private var manualAntigravityPending = false
+    private var lastDiskScan = Date.distantPast
+    // 只有使用者手動點擊「立即刷新」時才顯示刷新狀態，背景定時／日誌觸發的靜默掃描不閃動按鈕
+    @Published private(set) var isRefreshingQuota = false
     private var lastAntigravityQuotaAttempt = Date.distantPast
     private var antigravityQuota: (snapshot: AntigravityQuota, received: Date)?
+    private var antigravityRefreshFailed = false
     private var unreadSummaries: [AgentBrand: String] = [:]
     private var seenPhases: [String: String] = [:]
 
@@ -288,16 +367,83 @@ final class UsageMonitor: ObservableObject {
     private let est7dBudget = 20_000_000.0
 
     func start() {
+        loadQuotaCache()
         refreshFromDisk()
-        scanTimer = Timer.scheduledTimer(withTimeInterval: 12, repeats: true) { [weak self] _ in
+        scanTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             self?.refreshFromDisk()
         }
     }
 
+    private func loadQuotaCache() {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: quotaCachePath)),
+              let cache = try? JSONDecoder().decode(PersistedQuotaCache.self, from: data) else { return }
+        let now = Date()
+        if let ag = cache.antigravityQuota {
+            let mapped = Dictionary(uniqueKeysWithValues: ag.buckets.map {
+                ($0.key, AntigravityQuota.Bucket(remainingFraction: $0.value.remainingFraction, resetTime: $0.value.resetTime))
+            })
+            let quota = AntigravityQuota(plan: Self.normalizePlanTag(ag.plan), buckets: mapped)
+            let validWindows = quota.windows(at: now)
+            if !validWindows.isEmpty {
+                antigravityQuota = (quota, ag.received)
+            }
+        }
+        for brand in AgentBrand.allCases {
+            guard let entry = cache.providers[brand.rawValue] else { continue }
+            var snap = providers[brand] ?? ProviderSnapshot(brand: brand)
+            let validWindows = entry.windows.filter { $0.resetsAt == nil || $0.resetsAt! > now }
+            if brand == .antigravity, let ag = antigravityQuota {
+                snap.available = true
+                snap.planTag = Self.normalizePlanTag(ag.snapshot.plan.isEmpty ? entry.planTag : ag.snapshot.plan)
+                snap.windows = ag.snapshot.windows(at: now)
+                snap.quotaUpdatedAt = ag.received
+            } else if !validWindows.isEmpty || entry.available {
+                snap.available = entry.available
+                snap.planTag = Self.normalizePlanTag(entry.planTag)
+                snap.windows = validWindows
+                snap.quotaUpdatedAt = entry.quotaUpdatedAt
+            }
+            snap.lastActivity = max(snap.lastActivity, entry.lastActivity)
+            providers[brand] = snap
+        }
+    }
+
+    private func saveQuotaCache() {
+        var cache = PersistedQuotaCache()
+        for brand in AgentBrand.allCases {
+            guard let s = providers[brand] else { continue }
+            cache.providers[brand.rawValue] = PersistedQuotaCache.Entry(
+                available: s.available, planTag: s.planTag, windows: s.windows,
+                lastActivity: s.lastActivity, quotaUpdatedAt: s.quotaUpdatedAt
+            )
+        }
+        if let ag = antigravityQuota {
+            let buckets = Dictionary(uniqueKeysWithValues: ag.snapshot.buckets.map {
+                ($0.key, PersistedQuotaCache.AntigravityBucketPersisted(
+                    remainingFraction: $0.value.remainingFraction, resetTime: $0.value.resetTime))
+            })
+            cache.antigravityQuota = PersistedQuotaCache.AntigravityPersisted(
+                plan: ag.snapshot.plan, buckets: buckets, received: ag.received
+            )
+        }
+        if let data = try? JSONEncoder().encode(cache) {
+            try? FileManager.default.createDirectory(atPath: islandDataDir, withIntermediateDirectories: true)
+            try? data.write(to: URL(fileURLWithPath: quotaCachePath), options: .atomic)
+        }
+    }
+
+    private static func normalizePlanTag(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        let upper = trimmed.uppercased()
+        for tag in ["ULTRA", "MAX", "PRO", "PLUS", "TEAM", "ENTERPRISE", "FREE"] where upper.contains(tag) {
+            return tag
+        }
+        return upper
+    }
+
     // 每次 StateModel.tick（0.15s）同步即時任務狀態：誰在跑、誰剛完成、誰出錯
     func syncLiveSessions(trackers: [String: SessionTracker], hoveredOrExpanded: Bool) {
-        guard !demoOverride else { return }
-
         var counts: [AgentBrand: Int] = [:]
         var phases: [AgentBrand: String] = [:]
         var errors: [AgentBrand: Bool] = [:]
@@ -365,55 +511,35 @@ final class UsageMonitor: ObservableObject {
         }
     }
 
-    // 示範模式：展示高用量預警或雙側同時旋轉
-    func applyDemo(highUsageAlert: Bool = false, dualSpin: Bool = false, unreadDone: Bool = false) {
-        demoOverride = true
-        let now = Date()
-        var claude = ProviderSnapshot(
-            brand: .claude, available: true, planTag: "MAX",
-            windows: [
-                UsageWindow(id: "c-5h", titleZh: "5小時", titleEn: "5h window",
-                            usedPercent: highUsageAlert ? 78 : 22,
-                            resetsAt: now.addingTimeInterval(highUsageAlert ? 3600 : 4 * 3600), tokens: 412_000),
-                UsageWindow(id: "c-7d", titleZh: "週", titleEn: "Weekly",
-                            usedPercent: highUsageAlert ? 64 : 33,
-                            resetsAt: now.addingTimeInterval(18 * 3600), tokens: 3_820_000),
-            ],
-            activeTasks: dualSpin ? 1 : 0,
-            activePhase: dualSpin ? "working" : "idle",
-            unreadDone: unreadDone ? L("已完成重構並通過編譯測試", "Finished refactoring and passed build") : nil,
-            hasError: false,
-            lastActivity: now
-        )
-        let codex = ProviderSnapshot(
-            brand: .codex, available: true, planTag: "PRO",
-            windows: [
-                UsageWindow(id: "x-7d", titleZh: "週", titleEn: "Weekly",
-                            usedPercent: highUsageAlert ? 82 : 31,
-                            resetsAt: now.addingTimeInterval(highUsageAlert ? 2 * 3600 : 4 * 86400), tokens: 2_950_000),
-            ],
-            activeTasks: dualSpin ? 1 : 0,
-            activePhase: dualSpin ? "running" : "idle",
-            unreadDone: nil,
-            hasError: false,
-            lastActivity: now.addingTimeInterval(-10)
-        )
-        if unreadDone { claude.activeTasks = 0 }
-        providers[.claude] = claude
-        providers[.codex] = codex
-        lastSynced = now
+    // 挑出劉海左右兩翼要顯示的兩個 Agent（優先顯示執行中、有錯誤或待查看提醒的工具）
+    func isConnectedAndVisible(_ brand: AgentBrand, tuning: Tuning) -> Bool {
+        guard tuning.shows(brand) else { return false }
+        switch brand {
+        case .claude:
+            let st = ClaudeCodeLink.status()
+            return st == .connected || st == .outdated
+        case .codex:
+            return CodexWatcher.available
+        case .antigravity:
+            let st = AntigravityLink.fastStatus()
+            return st == .connected || st == .outdated
+        }
     }
 
-    func clearDemo() {
-        guard demoOverride else { return }
-        demoOverride = false
-        refreshFromDisk()
-    }
-
-    // 挑出劉海左右兩翼要顯示的兩個 Agent（優先：正在跑任務 > 有未讀完成／錯誤 > 最近活躍 > 已安裝）
     var wingPair: (left: ProviderSnapshot?, right: ProviderSnapshot?) {
-        let now = Date()
-        let ordered = AgentBrand.allCases.compactMap { providers[$0] }.filter(\.available).sorted { a, b in
+        selectedPair(using: appTuning.t)
+    }
+
+    func selectedPair(using tuning: Tuning, now: Date = Date()) -> (left: ProviderSnapshot?, right: ProviderSnapshot?) {
+        let selection = tuning.toolSelection
+        if selection != .automatic {
+            let fixed = selection.tools.filter { isConnectedAndVisible($0, tuning: tuning) }.compactMap { providers[$0] }
+            if fixed.count == 1, fixed.first?.brand == .codex { return (nil, fixed.first) }
+            return (fixed.first, fixed.dropFirst().first)
+        }
+        let ordered = AgentBrand.allCases
+            .filter { isConnectedAndVisible($0, tuning: tuning) }
+            .compactMap { providers[$0] }.filter(\.available).sorted { a, b in
             func score(_ s: ProviderSnapshot) -> Double {
                 var v = 0.0
                 if s.isWorking { v += 1_000_000 }
@@ -437,7 +563,6 @@ final class UsageMonitor: ObservableObject {
         return [pair.left, pair.right].compactMap { $0 }
     }
 
-    var anyWorking: Bool { displayedProviders.contains { $0.isWorking } }
     var anyUnreadDone: String? {
         for provider in displayedProviders {
             if let s = provider.unreadDone { return "\(provider.brand.name)：\(s)" }
@@ -452,22 +577,38 @@ final class UsageMonitor: ObservableObject {
 
     // MARK: - 背景掃描本機檔案
 
-    func refreshFromDisk() {
-        guard !scanning, !demoOverride else { return }
-        refreshAntigravityQuota()
+    private func updateManualRefreshState() {
+        let active = manualScanPending || manualAntigravityPending
+        if isRefreshingQuota != active { isRefreshingQuota = active }
+    }
+
+    func refreshFromDisk(force: Bool = false) {
+        let now = Date()
+        if force {
+            manualScanPending = true
+            updateManualRefreshState()
+        }
+        refreshAntigravityQuota(force: force)
+        guard !scanning else {
+            if force { updateManualRefreshState() }
+            return
+        }
+        // 非手動刷新時節流：避免 Codex 執行期間每秒寫日誌重複觸發磁碟掃描
+        if !force && now.timeIntervalSince(lastDiskScan) < 10 { return }
+        lastDiskScan = now
         scanning = true
         queue.async { [weak self] in
             guard let self else { return }
-            let now = Date()
-            let codexRes = Self.scanCodex(now: now)
-            let claudeRes = Self.scanClaude(now: now, b5h: self.est5hBudget, b7d: self.est7dBudget)
+            let scanTime = Date()
+            let codexRes = Self.scanCodex(now: scanTime)
+            let claudeRes = Self.scanClaude(now: scanTime, b5h: self.est5hBudget, b7d: self.est7dBudget)
 
             DispatchQueue.main.async {
                 self.scanning = false
-                guard !self.demoOverride else { return }
+                self.manualScanPending = false
+                self.updateManualRefreshState()
                 self.merge(codexRes, for: .codex)
                 self.merge(claudeRes, for: .claude)
-                self.lastSynced = now
             }
         }
     }
@@ -475,10 +616,18 @@ final class UsageMonitor: ObservableObject {
     private func merge(_ scanned: ScannedProvider, for brand: AgentBrand) {
         var cur = providers[brand] ?? ProviderSnapshot(brand: brand)
         cur.available = scanned.available || cur.activeTasks > 0 || cur.unreadDone != nil
-        cur.planTag = scanned.planTag
-        cur.windows = scanned.windows
-        if scanned.lastActivity > cur.lastActivity { cur.lastActivity = scanned.lastActivity }
-        providers[brand] = cur
+        let normalizedPlan = Self.normalizePlanTag(scanned.planTag)
+        if !normalizedPlan.isEmpty { cur.planTag = normalizedPlan }
+        if !scanned.windows.isEmpty || cur.windows.isEmpty {
+            cur.windows = scanned.windows
+        }
+        cur.quotaUpdatedAt = scanned.quotaUpdatedAt ?? cur.quotaUpdatedAt
+        cur.quotaRefreshFailed = scanned.quotaRefreshFailed
+        cur.lastActivity = max(cur.lastActivity, scanned.lastActivity)
+        if providers[brand] != cur {
+            providers[brand] = cur
+            saveQuotaCache()
+        }
     }
 
     private struct ScannedProvider {
@@ -486,6 +635,8 @@ final class UsageMonitor: ObservableObject {
         var planTag: String
         var windows: [UsageWindow]
         var lastActivity: Date
+        var quotaUpdatedAt: Date? = nil
+        var quotaRefreshFailed = false
     }
 
     // 1. Codex：直接讀 rollout-*.jsonl 裡最新的 token_count.rate_limits（官方百分比＋重置時間）
@@ -509,6 +660,8 @@ final class UsageMonitor: ObservableObject {
         recent.sort { $0.mod > $1.mod }
         let latestAct = recent.first?.mod ?? .distantPast
 
+        let iso = ISO8601DateFormatter()
+        var newest: ScannedProvider?
         for item in recent.prefix(6) {
             guard let fh = FileHandle(forReadingAtPath: item.path) else { continue }
             defer { try? fh.close() }
@@ -543,13 +696,18 @@ final class UsageMonitor: ObservableObject {
                     )))
                 }
                 if !wins.isEmpty {
-                    return ScannedProvider(available: true, planTag: plan,
-                                           windows: wins.sorted { $0.minutes < $1.minutes }.map(\.window),
-                                           lastActivity: latestAct)
+                    let timestamp = obj["timestamp"] as? String ?? ""
+                    let recorded = isoFrac.date(from: timestamp) ?? iso.date(from: timestamp) ?? item.mod
+                    if recorded > (newest?.quotaUpdatedAt ?? .distantPast) {
+                        newest = ScannedProvider(available: true, planTag: plan,
+                                                 windows: wins.sorted { $0.minutes < $1.minutes }.map(\.window),
+                                                 lastActivity: latestAct, quotaUpdatedAt: recorded)
+                    }
+                    break
                 }
             }
         }
-        return ScannedProvider(available: true, planTag: "", windows: [], lastActivity: latestAct)
+        return newest ?? ScannedProvider(available: true, planTag: "", windows: [], lastActivity: latestAct)
     }
 
     // 2. Claude Code：統計 ~/.claude/projects 內最近 5 小時與 7 天的本機對話用量
@@ -617,7 +775,8 @@ final class UsageMonitor: ObservableObject {
                 UsageWindow(id: "claude-7d", titleZh: "週", titleEn: "Weekly",
                             usedPercent: p7, resetsAt: nil, tokens: tok7d, isEstimated: true),
             ] : [],
-            lastActivity: latestAct
+            lastActivity: latestAct,
+            quotaUpdatedAt: foundUsage || hitLimit5h ? now : nil
         )
     }
 
@@ -647,39 +806,64 @@ final class UsageMonitor: ObservableObject {
         }
     }
 
-    private func refreshAntigravityQuota() {
+    private func refreshAntigravityQuota(force: Bool) {
         let now = Date()
         let home = NSHomeDirectory()
         let found = ["antigravity", "antigravity-cli"].contains {
             FileManager.default.fileExists(atPath: "\(home)/.gemini/\($0)")
         }
         applyAntigravityQuota(available: found, now: now)
-        guard found, now.timeIntervalSince(lastAntigravityQuotaAttempt) >= 180 else { return }
+        // 已有未過期快取時不臨時重抓（15 分鐘才在背景靜默更新一次；若快取裡還沒有訂閱標籤則補抓一次）
+        let cacheFresh: Bool = {
+            guard let ag = antigravityQuota, !ag.snapshot.windows(at: now).isEmpty, !ag.snapshot.plan.isEmpty else {
+                return false
+            }
+            return now.timeIntervalSince(ag.received) < 900
+        }()
+        guard found, !refreshingAntigravity,
+              force || (!cacheFresh && now.timeIntervalSince(lastAntigravityQuotaAttempt) >= 120) else { return }
         lastAntigravityQuotaAttempt = now
+        refreshingAntigravity = true
+        if force {
+            manualAntigravityPending = true
+            updateManualRefreshState()
+        }
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let snapshot = Self.fetchAntigravityQuota()
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                let received = Date()
-                if let snapshot {
-                    self.antigravityQuota = (snapshot, received)
-                    if !self.demoOverride { self.applyAntigravityQuota(available: true, now: received) }
+                defer {
+                    self.refreshingAntigravity = false
+                    self.manualAntigravityPending = false
+                    self.updateManualRefreshState()
                 }
+                let received = Date()
+                if var snapshot, !snapshot.windows(at: received).isEmpty {
+                    let normalized = Self.normalizePlanTag(snapshot.plan)
+                    let prevPlan = self.antigravityQuota?.snapshot.plan ?? ""
+                    snapshot = AntigravityQuota(plan: normalized.isEmpty ? prevPlan : normalized, buckets: snapshot.buckets)
+                    self.antigravityQuota = (snapshot, received)
+                    self.antigravityRefreshFailed = false
+                    self.saveQuotaCache()
+                } else {
+                    self.antigravityRefreshFailed = true
+                }
+                self.applyAntigravityQuota(available: true, now: received)
             }
         }
     }
 
     private func applyAntigravityQuota(available: Bool, now: Date) {
-        let current = antigravityQuota.flatMap { entry in
-            now.timeIntervalSince(entry.received) < 360 ? entry.snapshot : nil
+        // 只要視窗還沒到重置時間就繼續使用本機快取，不在幾分鐘後清空重轉圈
+        let current = antigravityQuota.flatMap { entry -> AntigravityQuota? in
+            guard available else { return nil }
+            return entry.snapshot.windows(at: now).isEmpty ? nil : entry.snapshot
         }
-        let scanned = ScannedProvider(available: available, planTag: current?.plan ?? "",
-                                      windows: current?.windows(at: now) ?? [], lastActivity: .distantPast)
-        let existing = providers[.antigravity]
-        if existing?.planTag != scanned.planTag || existing?.windows != scanned.windows
-            || (available && existing?.available != true) {
-            merge(scanned, for: .antigravity)
-        }
+        merge(ScannedProvider(available: available, planTag: current?.plan ?? "",
+                              windows: current?.windows(at: now) ?? [], lastActivity: .distantPast,
+                              quotaUpdatedAt: antigravityQuota?.received,
+                              quotaRefreshFailed: available && antigravityRefreshFailed),
+              for: .antigravity)
     }
 
     private static func fetchAntigravityQuota() -> AntigravityQuota? {
@@ -715,12 +899,10 @@ struct NotchWingPill: View {
     let snap: ProviderSnapshot
     let isLeft: Bool
     let showText: Bool
-    let spinOnWork: Bool
     let showDoneBadge: Bool
     let warnThreshold: Double
 
     private var badge: SpinningAgentIcon.WingBadge {
-        if snap.hasError || (snap.headlineWindow?.usedPercent ?? 0) >= warnThreshold { return .warning }
         if showDoneBadge && snap.unreadDone != nil && !snap.isWorking { return .done }
         return .none
     }
@@ -754,7 +936,7 @@ struct NotchWingPill: View {
 
     private var icon: some View {
         SpinningAgentIcon(brand: snap.brand, size: 15.5,
-                          spinning: spinOnWork && snap.isWorking, reverse: !isLeft,
+                          spinning: snap.isWorking, reverse: !isLeft,
                           phase: snap.activePhase, badge: badge)
     }
 
@@ -839,15 +1021,21 @@ struct CombMeterView: View {
 struct UsageDashboardView: View {
     let providers: [ProviderSnapshot]
     let unreadSummary: String?
-    let syncedAt: Date
+    let isRefreshing: Bool
     let warnThreshold: Double
-    let spinOnWork: Bool
+    let onRefresh: () -> Void
     let onOpenSettings: () -> Void
 
-    private var syncText: String {
-        let minutes = Int(max(0, Date().timeIntervalSince(syncedAt)) / 60)
-        if minutes == 0 { return L("剛剛同步", "Synced just now") }
-        return L("已同步 \(minutes) 分鐘前", "Synced \(minutes)m ago")
+    private func syncLabel(at now: Date, lastSynced: Date?) -> String {
+        guard let synced = lastSynced else {
+            return isRefreshing ? L("正在同步…", "Syncing…") : L("等待同步", "Waiting for sync")
+        }
+        let sec = max(0, Int(now.timeIntervalSince(synced)))
+        if sec < 60 { return L("剛剛同步", "Synced just now") }
+        let mins = sec / 60
+        if mins < 60 { return L("已同步 \(mins) 分鐘前", "Synced \(mins)m ago") }
+        let hours = mins / 60
+        return L("已同步 \(hours) 小時前", "Synced \(hours)h ago")
     }
 
     var body: some View {
@@ -868,9 +1056,10 @@ struct UsageDashboardView: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.6))
             } else {
+                let anyGrouped = providers.contains { !$0.quotaGroups.isEmpty }
                 HStack(alignment: .top, spacing: 16) {
                     ForEach(providers) { provider in
-                        providerColumn(provider)
+                        providerColumn(provider, alignFirstGroupHeader: anyGrouped)
                     }
                 }
             }
@@ -901,22 +1090,36 @@ struct UsageDashboardView: View {
                 }
                 .buttonStyle(.plain)
 
-                Circle()
-                    .fill(Color(red: 0.24, green: 0.84, blue: 0.55))
-                    .frame(width: 5, height: 5)
-                Text(syncText)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.white.opacity(0.48))
+                let lastSynced = providers.compactMap(\.quotaUpdatedAt).max()
+                TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                    Button(action: onRefresh) {
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(Color(red: 0.24, green: 0.84, blue: 0.55)
+                                    .opacity(isRefreshing && lastSynced == nil ? 0.5 : 1))
+                                .frame(width: 5.5, height: 5.5)
+                            Text(syncLabel(at: ctx.date, lastSynced: lastSynced))
+                                .font(.system(size: 10.5, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(.white.opacity(0.55))
+                                .lineLimit(1)
+                                .fixedSize()
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isRefreshing)
+                    .help(L("點擊立即重新同步", "Click to sync now"))
+                }
             }
+            .transaction { $0.animation = nil }
         }
     }
 
-    private func providerColumn(_ provider: ProviderSnapshot) -> some View {
+    private func providerColumn(_ provider: ProviderSnapshot, alignFirstGroupHeader: Bool = false) -> some View {
         let windows = Array(provider.windows.prefix(2))
         return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 6) {
-                SpinningAgentIcon(brand: provider.brand, size: 13,
-                                  spinning: spinOnWork && provider.isWorking)
+                AgentMarkView(brand: provider.brand, size: 13)
                 Text(provider.brand.name)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.94))
@@ -931,14 +1134,27 @@ struct UsageDashboardView: View {
                         .lineLimit(1)
                 }
             }
+            .frame(height: 16)
 
-            if windows.isEmpty {
-                Text(L("等待額度資料", "Waiting for quota data"))
+            if let status = provider.quotaStatus {
+                Text(status)
                     .font(.system(size: 10.5))
-                    .foregroundStyle(.white.opacity(0.45))
-                    .frame(minHeight: 52, alignment: .topLeading)
-            } else if provider.quotaGroups.isEmpty {
-                quotaRow(windows, brand: provider.brand)
+                    .foregroundStyle(.white.opacity(0.55))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+
+            if !windows.isEmpty && provider.quotaGroups.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    if alignFirstGroupHeader {
+                        // 對齊另一欄（如 Antigravity「Gemini」）的分組小標高度，讓左右兩欄第一排刻度條完全水平對齊
+                        Text(" ")
+                            .font(.system(size: 10, weight: .semibold))
+                            .hidden()
+                            .accessibilityHidden(true)
+                    }
+                    quotaRow(windows, brand: provider.brand)
+                }
             } else {
                 ForEach(provider.quotaGroups, id: \.self) { group in
                     VStack(alignment: .leading, spacing: 4) {
@@ -968,7 +1184,7 @@ struct UsageDashboardView: View {
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(.white.opacity(0.62))
                 Spacer(minLength: 2)
-                Text(window.percentText)
+                Text(L("已用 \(window.percentText)", "Used \(window.percentText)"))
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.white.opacity(0.95))

@@ -16,6 +16,19 @@ import time
 from pathlib import Path
 
 
+def normalize_plan(raw):
+    if not isinstance(raw, str):
+        return ""
+    s = raw.strip()
+    if not s:
+        return ""
+    upper = s.upper()
+    for tag in ("ULTRA", "MAX", "PRO", "PLUS", "TEAM", "ENTERPRISE", "FREE"):
+        if tag in upper:
+            return tag
+    return upper
+
+
 def capture(path):
     payload = json.load(sys.stdin)
     if payload.get("product") != "antigravity":
@@ -32,8 +45,8 @@ def capture(path):
                          "reset_time": reset if isinstance(reset, str) else None}
     if not buckets:
         return
-    plan = payload.get("plan_tier")
-    snapshot = {"buckets": buckets, "plan": plan if isinstance(plan, str) else ""}
+    plan = normalize_plan(payload.get("plan_tier"))
+    snapshot = {"buckets": buckets, "plan": plan}
     with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as pending:
         json.dump(snapshot, pending)
     os.replace(pending.name, path)
@@ -70,10 +83,20 @@ def fetch(executable):
         try:
             fcntl.ioctl(terminal, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 100, 0, 0))
             deadline = time.monotonic() + 10
+            quota_seen_at = None
             while time.monotonic() < deadline:
                 if snapshot.is_file():
-                    print(snapshot.read_text())
-                    return
+                    try:
+                        data = json.loads(snapshot.read_text())
+                    except Exception:
+                        data = None
+                    if isinstance(data, dict) and data.get("buckets"):
+                        if quota_seen_at is None:
+                            quota_seen_at = time.monotonic()
+                        # plan_tier arrives ~3-4s after initial local cached quota; wait up to 5s so we get PRO/ULTRA too.
+                        if data.get("plan") or (time.monotonic() - quota_seen_at) >= 5.0:
+                            print(json.dumps(data))
+                            return
                 if select.select([terminal], [], [], 0.15)[0]:
                     try:
                         output = os.read(terminal, 8192)

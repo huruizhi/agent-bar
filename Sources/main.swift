@@ -211,13 +211,6 @@ final class TurnCounter {
     }
 }
 
-func fmtTokens(_ n: Double) -> String {
-    if n < 1 { return "" }
-    if n >= 100_000 { return String(format: "↑ %.0fk", n / 1000) }
-    // 10 萬以下顯示完整數字，個位數也在跑，才看得出一直在增加。
-    return "↑ " + tokenFormatter.string(from: NSNumber(value: Int(n)))!
-}
-
 let tokenFormatter: NumberFormatter = {
     let f = NumberFormatter()
     f.numberStyle = .decimal
@@ -407,24 +400,17 @@ let finishPhases: Set<String> = ["done", "paused", "limit", "error", "stopped"]
 final class StateModel: ObservableObject {
     @Published var state = IslandState()
     @Published var expanded = false            // 有任何任務在跑
-    @Published var tokensShown: Double = 0
     @Published var pages = 0
     @Published var page = 0
     @Published var slide = 1                   // 最近一次換頁的方向，給轉場用
     @Published var currentID = ""
     @Published var viewingQuotaPage = false    // 多任務滑到最後一頁可看額度看板
-    var anyHovered = false
+    var islandIsOpen = false
 
     private var trackers: [String: SessionTracker] = [:]
-    private var lastPhase: [String: String] = [:]
-    var popOnFinish = true
-
     var currentBrand: AgentBrand {
         AgentBrand.detect(id: currentID, title: state.title)
     }
-
-    // 目前顯示的任務剛結束（完成／暫停／額度用完／session 結束），還在顯示結果的那幾秒。
-    var finishing: Bool { expanded && finishPhases.contains(state.phase) }
 
     private var active: [SessionTracker] {
         trackers.values.filter { $0.expanded }
@@ -436,30 +422,22 @@ final class StateModel: ObservableObject {
         let now = Date().timeIntervalSince1970
         var seen = Set<String>()
         for f in (try? fm.contentsOfDirectory(atPath: sessionsDir)) ?? [] where f.hasSuffix(".json") {
-            if demoActive && !f.hasPrefix("demo") { continue }      // 示範中只顯示示範的任務
             let id = String(f.dropLast(5))
             let path = sessionsDir + "/" + f
             guard let s = loadState(path) else { continue }
             if now - s.ts > 6 * 3600 { try? fm.removeItem(atPath: path); continue }
             if now - s.ts > 120, trackers[id] == nil { continue }   // 早就結束的不用追
+            guard appTuning.t.shows(AgentBrand.detect(id: id, title: s.title)) else { continue }
             seen.insert(id)
             let t = trackers[id] ?? SessionTracker(id: id)
             trackers[id] = t
             t.tick(s)
         }
         trackers = trackers.filter { seen.contains($0.key) }
-        UsageMonitor.shared.syncLiveSessions(trackers: trackers, hoveredOrExpanded: anyHovered)
+        UsageMonitor.shared.syncLiveSessions(trackers: trackers, hoveredOrExpanded: islandIsOpen)
 
         let act = active
         if act.isEmpty, viewingQuotaPage, !keepQuotaPage { viewingQuotaPage = false }
-        // 別頁的任務剛結束：切過去讓你看到結果，它收起來後會自動換回還在跑的那個。
-        for t in act where popOnFinish && t.id != currentID
-            && finishPhases.contains(t.state.phase) && lastPhase[t.id] != t.state.phase {
-            viewingQuotaPage = false
-            select(t.id, in: act)
-        }
-        lastPhase = trackers.mapValues { $0.state.phase }
-
         if !act.contains(where: { $0.id == currentID }),
            let next = act.max(by: { $0.state.ts < $1.state.ts }) {
             if !keepQuotaPage { viewingQuotaPage = false }
@@ -517,24 +495,10 @@ final class StateModel: ObservableObject {
         currentID = id
     }
 
-    private var lastTokenPush = Date.distantPast
-    private var lastTokenID = ""
-
     private func publish(_ act: [SessionTracker]) {
         orbEnergy = trackers[currentID]?.energy ?? 0
-        if let c = trackers[currentID] {
-            if state != c.state { state = c.state }
-            // token 數最多每 1 秒更新一次畫面：每次更新都會觸發數字滾動和整個小島重排，太頻繁很耗電。
-            // 換頁或任務結束時立刻更新。
-            if tokensShown != c.tokensShown {
-                let now = Date()
-                if c.id != lastTokenID || finishPhases.contains(c.state.phase)
-                    || now.timeIntervalSince(lastTokenPush) >= 1 {
-                    tokensShown = c.tokensShown
-                    lastTokenPush = now
-                    lastTokenID = c.id
-                }
-            }
+        if let current = trackers[currentID], state != current.state {
+            state = current.state
         }
         let e = !act.isEmpty
         if expanded != e { expanded = e }
@@ -587,72 +551,46 @@ struct IslandShape: Shape {
     }
 }
 
-// MARK: - 設定（存在 tuning.json，設定面板即時改）
+// MARK: - 工作狀態與設定視窗事件
 
 // 設定裡的「送出後沒動靜自動暫停」秒數，SessionTracker 讀它（計時器每次更新時從設定同步過來）
 var idlePauseSeconds: Double = 10
-let openSettingsNotification = Notification.Name("AgentIslandOpenSettings")
+let openSettingsNotification = Notification.Name("AgentBarOpenSettings")
 
-// MARK: - 顯示內容與尺寸（小島本體和設定面板的預覽共用）
-
-// 依設定把不想顯示的部分拿掉（上面那行、狀態字、token 數），小島會跟著變小
-extension Display {
-    func shown(_ t: Tuning) -> Display {
-        var d = self
-        if !t.showDetail { d.topLine = "" }
-        if !t.showLabel { d.label = "" }
-        if !t.showTokens { d.tokens = "" }
-        return d
-    }
-    func hasStatusRow(_ t: Tuning) -> Bool { t.showIcon || !label.isEmpty || !tokens.isEmpty }
-}
+// MARK: - 顯示內容與尺寸
 
 struct Display: Equatable {
-    enum Kind: String, Equatable {
-        case task
-        case dashboard
-    }
-    var kind: Kind = .task
+    enum Kind { case task, dashboard }
+    var kind: Kind
     var brand: AgentBrand = .claude
-    var phase: String
-    var label: String
-    var topLine: String
-    var tokens: String
-    var title = ""      // 多個任務時最上面那行小標題
-    var key = ""        // 哪個任務；換任務時內容整塊滑動替換
+    var phase = "idle"
+    var label = ""
+    var topLine = ""
+    var title = ""
+    var key = ""
     var pages = 0
     var page = 0
     var slide = 1
-
-    static let sample = Display(kind: .task, brand: .claude, phase: "working", label: "Creating prototype",
-                                topLine: "Read sidebar.tsx  741 lines", tokens: "↑ 4,321")
-    static let ready = Display(kind: .dashboard, brand: .claude, phase: "idle", label: "Ready", topLine: "", tokens: "")
 }
 
-// 緊湊瀏海翼尺寸：在實體瀏海左右各延伸出一小段選單列黑底，用來放旋轉圖示與用量提醒
-func compactNotchSize(_ t: Tuning, collapsed: CGSize, showWingText: Bool) -> CGSize {
-    guard t.notchBar else { return collapsed }
+private enum IslandLayout {
+    static let wing: CGFloat = 28
+    static let radius: CGFloat = 24
+    static let taskInset: CGFloat = 52
+    static let lineGap: CGFloat = 8
+    static let titleSize: CGFloat = 11
+    static let detailSize: CGFloat = 14
+    static let labelSize: CGFloat = 17
+    static let glyphSize: CGFloat = 22
+    static let quotaWarning: Double = 75
+}
+
+func compactNotchSize(_ tuning: Tuning, collapsed: CGSize, hover: Bool = false) -> CGSize {
     let hasNotch = collapsed.height > 0
-    // 沒有實體瀏海的螢幕：中間留一段假瀏海的寬度，看起來跟有瀏海的 Mac 一樣是一條橫的黑膠囊
-    let centerGap = hasNotch ? collapsed.width : (t.mode == .compact ? 140 : 26)
-    let h = hasNotch ? max(collapsed.height, 32) : 30
-    // 單側寬：外凹肩 13 + 外留白 9 + 圖示 16 +（文字約 68）+ 靠瀏海留白 9
-    // 一般狀態只有兩端的圖示；滑鼠移上去才往兩側長出用量文字；點一下展開額度看板。
-    let side: CGFloat
-    if t.mode == .compact {
-        side = showWingText ? 100 : 40
-    } else {
-        side = showWingText ? 116 : 46
-    }
-    return CGSize(width: centerGap + side * 2, height: h)
-}
-
-func shouldShowWingText(_ t: Tuning, hover: Bool) -> Bool {
-    switch t.notchUsage {
-    case "off": return false
-    case "hover": return hover
-    default: return true
-    }
+    let center = hasNotch ? collapsed.width : 140
+    let showText = tuning.showCompactQuota || hover
+    let side: CGFloat = showText ? 100 : 40
+    return CGSize(width: center + 2 * side, height: hasNotch ? max(collapsed.height, 32) : 30)
 }
 
 // 量字寬很慢，而滑鼠追蹤每 0.05 秒就要算一次小島大小：量過的字記起來，不重量。
@@ -672,54 +610,36 @@ func textWidth(_ s: String, size: CGFloat, weight: NSFont.Weight, rounded: Bool 
     return w
 }
 
-func glyphSide(_ t: Tuning) -> CGFloat {
-    let c = CGFloat(t.iconCell)
-    return c * 3 + max(1, (c / 3).rounded()) * 2
-}
-
-// 額度看板的寬度：做得寬一點，看起來是扁長的橫條（約 3.4 : 1），而不是窄窄的一塊
 func dashboardWidth(collapsed: CGSize) -> CGFloat { max(560, collapsed.width + 300) }
 
-// 小島可能長到的最寬寬度：拿來限制左右拖動的範圍，展開／收合時位置才不會跳
-func islandMaxWidth(_ t: Tuning, collapsed: CGSize) -> CGFloat {
-    max(dashboardWidth(collapsed: collapsed), CGFloat(t.maxWidth), CGFloat(t.minWidth),
-        compactNotchSize(t, collapsed: collapsed, showWingText: true).width)
-}
-
-// 把水平偏移限制在螢幕內（左右各留 6 點）
-func clampedIslandOffset(_ raw: Double, _ t: Tuning, collapsed: CGSize, screenWidth: CGFloat) -> CGFloat {
-    let limit = max(0, (screenWidth - islandMaxWidth(t, collapsed: collapsed)) / 2 - 6)
+func clampedIslandOffset(_ raw: Double, collapsed: CGSize, screenWidth: CGFloat) -> CGFloat {
+    let limit = max(0, (screenWidth - dashboardWidth(collapsed: collapsed)) / 2 - 6)
     return min(limit, max(-limit, CGFloat(raw)))
 }
 
-func islandSize(_ d0: Display, _ t: Tuning, top: CGFloat, collapsed: CGSize, expanded: Bool, hover: Bool = false) -> CGSize {
-    guard expanded else { return compactNotchSize(t, collapsed: collapsed, showWingText: shouldShowWingText(t, hover: hover)) }
-    if d0.kind == .dashboard {
-        let hasBanner = UsageMonitor.shared.anyUnreadDone != nil
-        let quotaRows = UsageMonitor.shared.displayedProviders.map { $0.quotaGroups.count }.max() ?? 0
-        let quotaGroupHeight: CGFloat = quotaRows == 0 ? 0 : 17 + CGFloat(quotaRows - 1) * 76
-        let w = dashboardWidth(collapsed: collapsed)
-        let h = max(top, 30) + 12 + (hasBanner ? 34 : 0) + 106 + quotaGroupHeight
-            + (d0.pages > 1 ? dotSize + 10 : 0) + 14
-        return CGSize(width: w, height: h)
+func islandSize(_ display: Display, _ tuning: Tuning, collapsed: CGSize, expanded: Bool, hover: Bool = false) -> CGSize {
+    let compact = compactNotchSize(tuning, collapsed: collapsed, hover: hover)
+    guard expanded else { return compact }
+    let header = compact.height
+    if display.kind == .dashboard {
+        let usage = UsageMonitor.shared
+        let hasBanner = tuning.unreadBadge && usage.anyUnreadDone != nil
+        let providers = usage.displayedProviders
+        let groupRows = providers.map { $0.quotaGroups.count }.max() ?? 0
+        let hasStatus = providers.contains { $0.quotaStatus != nil }
+        let extraRows: CGFloat = groupRows == 0 ? 0 : 18 + CGFloat(groupRows - 1) * 76
+        return CGSize(width: dashboardWidth(collapsed: collapsed),
+                      height: header + 144 + extraRows + (hasStatus ? 18 : 0) + (hasBanner ? 32 : 0))
     }
-    let d = d0.shown(t)
-    let l1 = max(textWidth(d.topLine, size: t.detailSize, weight: .regular),
-                 textWidth(d.title, size: t.titleSize, weight: .semibold))
-    var l2 = (t.showIcon ? glyphSide(t) + 10 : 0) + textWidth(d.label, size: t.labelSize, weight: .medium)
-    if !d.tokens.isEmpty { l2 += 8 + textWidth(d.tokens, size: 11.5, weight: .medium, rounded: true) }
-    let inset = CGFloat(t.wing + t.sidePad)
-    let content = max(l1, l2) + 8      // 量出來的字寬和實際排版有些微出入，留點餘裕免得被截斷
-    let minW = t.notchBar ? max(t.minWidth, collapsed.width + 110) : max(t.minWidth, collapsed.width)
-    let w = min(max(t.maxWidth, minW), max(minW, content + inset * 2))
-    let l1h = (d.topLine.isEmpty ? 0 : ceil(t.detailSize * 1.25) + t.lineGap)
-        + (d.title.isEmpty ? 0 : ceil(t.titleSize * 1.25) + titleGap)
-    let dots = d.pages > 1 ? dotSize + t.lineGap : 0
-    let scene = t.catScene ? catSceneHeight : 0           // 底部的貓咪場景
-    // 圖示、狀態字、token 數都關掉時，整排不佔高度（上面那行和這排之間的行距也拿掉）
-    let row = d.hasStatusRow(t) ? max(t.showIcon ? glyphSide(t) : 0, d.label.isEmpty ? 0 : ceil(t.labelSize * 1.25)) : -(l1h > 0 ? t.lineGap : 0)
-    let h = top + t.vGap + l1h + row + dots + t.vGap + scene
-    return CGSize(width: w, height: h)
+
+    let titleWidth = textWidth(display.title, size: IslandLayout.titleSize, weight: .semibold)
+    let detailWidth = textWidth(display.topLine, size: IslandLayout.detailSize, weight: .regular)
+    let statusWidth = IslandLayout.glyphSize + 10 + textWidth(display.label, size: IslandLayout.labelSize, weight: .medium)
+    let contentWidth = max(titleWidth, detailWidth, statusWidth) + 2 * IslandLayout.taskInset + 8
+    let width = min(dashboardWidth(collapsed: collapsed), max(320, compact.width, min(480, contentWidth)))
+    let titleHeight: CGFloat = display.title.isEmpty ? 0 : 23
+    let detailHeight: CGFloat = display.topLine.isEmpty ? 0 : 26
+    return CGSize(width: width, height: header + 15 + titleHeight + detailHeight + 22 + 16)
 }
 
 // MARK: - 動態：狀態字逐字替換、完成慶祝
@@ -772,22 +692,6 @@ struct Shimmer: ViewModifier {
 }
 
 // 內容換掉時先模糊淡出，新內容再從模糊變清楚。舊的完全淡掉之前新的就開始浮現，交疊一點比較順。
-struct BlurSwap<Content: View>: View {
-    let key: String
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        ZStack {
-            content()
-                .id(key)
-                .transition(.asymmetric(
-                    insertion: .blurOut(8).animation(.easeOut(duration: 0.32).delay(0.08)),
-                    removal: .blurOut(8).animation(.easeIn(duration: 0.16))))
-        }
-        .animation(.easeOut(duration: 0.32), value: key)
-    }
-}
-
 struct BlurFade: ViewModifier {
     let radius: CGFloat
     func body(content: Content) -> some View {
@@ -830,72 +734,7 @@ struct StaggeredWord: View {
 }
 
 // 完成時：圖示彈一下，兩圈綠色光環往外擴散，一圈小光點向外噴散後淡掉。
-struct Celebration: View {
-    let active: Bool
-    let size: CGFloat
-    @State private var fire = 0
-    private let green = Color(NSColor(srgbRed: 0.45, green: 0.83, blue: 0.55, alpha: 1))
-
-    var body: some View {
-        ZStack {
-            ForEach(0..<2, id: \.self) { ring in
-                Circle()
-                    .stroke(green, lineWidth: 1.6)
-                    .frame(width: size, height: size)
-                    .keyframeAnimator(initialValue: Burst(), trigger: fire) { v, b in
-                        v.scaleEffect(b.scale).opacity(b.opacity)
-                    } keyframes: { _ in
-                        KeyframeTrack(\.scale) {
-                            LinearKeyframe(0.6, duration: 0.05 + Double(ring) * 0.14)
-                            CubicKeyframe(1.9 + Double(ring) * 0.45, duration: 0.7)
-                        }
-                        KeyframeTrack(\.opacity) {
-                            LinearKeyframe(0, duration: 0.05 + Double(ring) * 0.14)
-                            LinearKeyframe(0.9, duration: 0.06)
-                            CubicKeyframe(0, duration: 0.64)
-                        }
-                    }
-            }
-            ForEach(0..<10, id: \.self) { i in
-                let angle = Double(i) / 10 * 2 * .pi
-                Circle()
-                    .fill(green)
-                    .frame(width: 3, height: 3)
-                    .keyframeAnimator(initialValue: Burst(), trigger: fire) { v, b in
-                        v.offset(x: cos(angle) * b.distance, y: sin(angle) * b.distance)
-                            .scaleEffect(b.scale).opacity(b.opacity)
-                    } keyframes: { _ in
-                        KeyframeTrack(\.distance) {
-                            LinearKeyframe(size * 0.4, duration: 0.08)
-                            // 往外噴，但留在小島的黑底範圍內（圖示離島底只有十幾 pt）。
-                            CubicKeyframe(size * (0.95 + Double(i % 3) * 0.15), duration: 0.6)
-                        }
-                        KeyframeTrack(\.opacity) {
-                            LinearKeyframe(0, duration: 0.08)
-                            LinearKeyframe(1, duration: 0.05)
-                            CubicKeyframe(0, duration: 0.55)
-                        }
-                        KeyframeTrack(\.scale) {
-                            LinearKeyframe(1.3, duration: 0.13)
-                            CubicKeyframe(0.3, duration: 0.55)
-                        }
-                    }
-            }
-        }
-        .allowsHitTesting(false)
-        .onAppear { if active { fire += 1 } }
-        .onChange(of: active) { _, now in if now { fire += 1 } }
-    }
-}
-
-struct Burst {
-    var scale: CGFloat = 1
-    var opacity: Double = 0
-    var distance: CGFloat = 0
-}
-
 let dotSize: CGFloat = 5
-let titleGap: CGFloat = 3      // 標題和下面那行靠近一點，看得出是同一組
 
 struct PageDots: View {
     let pages: Int
@@ -915,209 +754,101 @@ struct PageDots: View {
 struct IslandBody: View {
     let d: Display
     let t: Tuning
-    let top: CGFloat            // 內容要避開的頂部高度（瀏海高）
     let collapsed: CGSize
     let expanded: Bool
     var hover: Bool = false
-    var showWings: Bool = true
-    var offsetX: CGFloat = 0     // 離螢幕正中央的水平偏移（使用者拖過去的位置）
+    let offsetX: CGFloat
     @ObservedObject private var usage = UsageMonitor.shared
-    @State private var collapses = 0
-    @State private var expandedAt = Date.distantPast
 
     private var edgeGlowMode: NotchEdgeGlow.Mode {
-        if usage.anyWarning(threshold: t.usageWarn) { return .warning }
-        if t.mode != .compact && usage.anyWorking { return .working }
         if t.unreadBadge && usage.anyUnreadDone != nil { return .doneUnread }
         return .off
     }
 
     var body: some View {
-        let d = self.d.shown(t)
-        let isDash = d.kind == .dashboard
-        let showCat = t.catScene && !isDash
-        let size = islandSize(self.d, t, top: top, collapsed: collapsed, expanded: expanded, hover: hover)
-        let compactWing: CGFloat = t.notchBar && showWings ? 13 : 0
-        let compactRadius: CGFloat = t.notchBar && showWings ? 11 : 10
-        let curWing: CGFloat = expanded ? t.wing : compactWing
-        let curRadius: CGFloat = expanded ? t.radius : compactRadius
-        let inset = CGFloat(t.wing + (isDash ? 20 : t.sidePad))
-        let pop = 1 + 0.09 * t.bounce / 100
+        let dashboard = d.kind == .dashboard
+        let size = islandSize(d, t, collapsed: collapsed, expanded: expanded, hover: hover)
+        let header = compactNotchSize(t, collapsed: collapsed, hover: hover).height
+        let wing = expanded ? IslandLayout.wing : 13
+        let shape = IslandShape(wing: wing, radius: expanded ? IslandLayout.radius : 11)
         let pair = usage.wingPair
         let providers = [pair.left, pair.right].compactMap { $0 }
-        let showsWingIcons = !expanded || isDash || providers.contains { $0.brand == d.brand }
-        let wingText = shouldShowWingText(t, hover: hover)
-        let headerH = max(top, collapsed.height > 0 ? collapsed.height : 30)
 
         ZStack(alignment: .top) {
-            IslandShape(wing: curWing, radius: curRadius)
-                .fill(Color.black)
-                .overlay(
-                    // 只放在小島本體（扣掉兩側內凹的翼），下緣圓角由底部光自己裁切
-                    BottomGlow(phase: d.phase, style: t.iconStyle, on: t.orbAura && d.phase != "idle" && !isDash,
-                               radius: t.radius)
-                        .padding(.horizontal, t.wing)
-                        .opacity(expanded && t.orbAura && d.phase != "idle" && !isDash ? 1 : 0)
-                        .animation(.easeInOut(duration: 0.5), value: expanded)
-                )
+            shape.fill(.black)
                 .overlay(alignment: .bottom) {
-                    if showCat {
-                        CatSceneView(phase: d.phase, running: expanded, radius: t.radius, maxWidth: t.maxWidth)
-                            .frame(height: catSceneHeight)
-                            .padding(.horizontal, t.wing)
-                            .opacity(expanded ? 1 : 0)
-                            .animation(.easeInOut(duration: 0.4), value: expanded)
+                    if !expanded {
+                        NotchEdgeGlow(mode: edgeGlowMode).padding(.horizontal, wing + 8)
                     }
-                }
-                .overlay(alignment: .bottom) {
-                    if !expanded && t.notchBar && showWings {
-                        NotchEdgeGlow(mode: edgeGlowMode)
-                            .padding(.horizontal, compactWing + 8)
-                    }
-                }
-                .frame(width: size.width, height: size.height)
-                // 底部光和貓咪場景是原生圖層，尺寸會直接跳到終點；用跟黑底一樣（會跟著動畫變形）的形狀裁切，才不會露出黑底外
-                .clipShape(IslandShape(wing: curWing, radius: curRadius))
-                // 收合的彈簧過衝會藏在瀏海裡看不到，所以縮回去之後再從瀏海「啵」地彈一下。
-                .keyframeAnimator(initialValue: 1.0, trigger: collapses) { v, s in
-                    v.scaleEffect(s, anchor: .top)
-                } keyframes: { _ in
-                    KeyframeTrack {
-                        LinearKeyframe(1.0, duration: 0.32)
-                        SpringKeyframe(pop, duration: 0.12, spring: .snappy)
-                        SpringKeyframe(1.0, duration: 0.45, spring: .bouncy)
-                    }
-                }
-                .onChange(of: expanded) { _, now in
-                    // 剛展開就收（不到 0.6 秒）不再補彈一下，不然看起來像連彈兩次
-                    if now { expandedAt = Date() }
-                    else if t.bounce > 0, Date().timeIntervalSince(expandedAt) > 0.6 { collapses += 1 }
                 }
 
-            // 瀏海左右兩翼：收合時顯示旋轉圖示＋用量提醒；展開時圖示留在頂部左右角，過渡自然
-            if t.notchBar && showWings && showsWingIcons {
+            if !expanded || dashboard || providers.contains(where: { $0.brand == d.brand }) {
                 HStack(spacing: 0) {
-                    if let left = pair.left {
-                        NotchWingPill(snap: left, isLeft: true, showText: !expanded && wingText,
-                                      spinOnWork: t.spinOnWork, showDoneBadge: t.unreadBadge,
-                                      warnThreshold: t.usageWarn)
-                    }
+                    if let left = pair.left { wingPill(left, isLeft: true) }
                     Spacer(minLength: 0)
-                    if let right = pair.right {
-                        NotchWingPill(snap: right, isLeft: false, showText: !expanded && wingText,
-                                      spinOnWork: t.spinOnWork, showDoneBadge: t.unreadBadge,
-                                      warnThreshold: t.usageWarn)
-                    }
+                    if let right = pair.right { wingPill(right, isLeft: false) }
                 }
-                .padding(.horizontal, curWing + 9)
-                .frame(width: size.width, height: headerH)
+                .padding(.horizontal, wing + 9)
+                .frame(height: header)
                 .allowsHitTesting(false)
             }
-
-            VStack(spacing: isDash ? 8 : t.lineGap) {
-                if isDash {
-                    UsageDashboardView(providers: providers, unreadSummary: usage.anyUnreadDone,
-                                       syncedAt: usage.lastSynced,
-                                       warnThreshold: t.usageWarn, spinOnWork: t.spinOnWork) {
-                        NotificationCenter.default.post(name: openSettingsNotification, object: nil)
+            if expanded {
+                VStack(spacing: IslandLayout.lineGap) {
+                    Group {
+                        if dashboard {
+                            UsageDashboardView(
+                                providers: providers, unreadSummary: t.unreadBadge ? usage.anyUnreadDone : nil,
+                                isRefreshing: usage.isRefreshingQuota, warnThreshold: IslandLayout.quotaWarning,
+                                onRefresh: { usage.refreshFromDisk(force: true) },
+                                onOpenSettings: {
+                                    NotificationCenter.default.post(name: openSettingsNotification, object: nil)
+                                })
+                        } else {
+                            taskContent
+                        }
                     }
-                    .id("dashboard")
+                    .id(dashboard ? "dashboard" : d.key)
                     .transition(.asymmetric(
                         insertion: .offset(x: d.slide > 0 ? 60 : -60).combined(with: .opacity),
                         removal: .offset(x: d.slide > 0 ? -60 : 60).combined(with: .opacity)))
-                } else {
-                    content
-                        .id(d.key)
-                        .transition(.asymmetric(
-                            insertion: .offset(x: d.slide > 0 ? 60 : -60).combined(with: .opacity),
-                            removal: .offset(x: d.slide > 0 ? -60 : 60).combined(with: .opacity)))
                 }
-                if d.pages > 1 {
-                    PageDots(pages: d.pages, page: d.page)
-                }
+                .padding(.horizontal, dashboard ? 46 : IslandLayout.taskInset)
+                .padding(.top, header + 12)
             }
-            .frame(width: max(0, size.width - inset * 2))
-            .padding(.top, (isDash ? max(top, 30) + 10 : top + t.vGap))
-            // 左右滑動換頁時字會往旁邊滑，裁在黑底裡面，不超出小島
-            .frame(width: size.width, height: size.height, alignment: .top)
-            .clipShape(IslandShape(wing: curWing, radius: curRadius))
-            .opacity(expanded ? 1 : 0)
-            .scaleEffect(expanded ? 1 : 0.9, anchor: .top)
-            .blur(radius: expanded ? 0 : 8)
-            // 收合時字先淡掉，展開時等外框長出來一點再浮現。
-            .animation(expanded ? .easeOut(duration: 0.28).delay(0.08) : .easeIn(duration: 0.14),
-                       value: expanded)
         }
+        .frame(width: size.width, height: size.height, alignment: .top)
+        .clipShape(shape)
         .offset(x: offsetX)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.islandLive, expanded)
     }
 
-    var content: some View {
-        let d = self.d.shown(t)
-        let working = !["done", "idle", "paused", "stopped", "error", "limit"].contains(d.phase)
-        return VStack(spacing: t.lineGap) {
-                if !d.title.isEmpty {
-                    BlurSwap(key: d.title) {
-                        Text(d.title)
-                            .font(.system(size: t.titleSize, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.78))
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                    .padding(.bottom, titleGap - t.lineGap)
-                }
-                if !d.topLine.isEmpty {
-                    BlurSwap(key: d.topLine) {
-                        Text(d.topLine)
-                            .font(.system(size: t.detailSize, weight: .regular))
-                            .foregroundColor(.white.opacity(0.5))
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                }
-                if d.hasStatusRow(t) {
-                HStack(spacing: 10) {
-                    if t.showIcon {
-                    BlurSwap(key: (t.iconStyle == "agent" ? d.brand.rawValue : d.phase) + t.iconStyle) {
-                        if t.iconStyle == "orb" {
-                            DotOrbView(phase: d.phase, size: glyphSide(t))
-                        } else if t.iconStyle == "pixel" {
-                            PixelView(phase: d.phase, size: glyphSide(t))
-                        } else {
-                            SpinningAgentIcon(brand: d.brand, size: glyphSide(t),
-                                              spinning: t.spinOnWork && working,
-                                              phase: d.phase,
-                                              usePhaseColor: true)
-                        }
-                    }
-                        .keyframeAnimator(initialValue: 1.0, trigger: d.phase == "done") { v, s in
-                            v.scaleEffect(s)
-                        } keyframes: { _ in
-                            KeyframeTrack {
-                                SpringKeyframe(0.7, duration: 0.1, spring: .snappy)
-                                SpringKeyframe(1.35, duration: 0.18, spring: .snappy)
-                                SpringKeyframe(1.0, duration: 0.5, spring: .bouncy)
-                            }
-                        }
-                        // 光核的完成是點自己排成打勾，不再另外噴慶祝光點
-                        .overlay(t.iconStyle == "orb" ? nil : Celebration(active: d.phase == "done", size: glyphSide(t)))
-                    }
-                    if !d.label.isEmpty {
-                    RollingLabel(text: d.label, size: t.labelSize)
-                        .modifier(Shimmer(on: working))
-                    }
-                    if !d.tokens.isEmpty {
-                        Text(d.tokens)
-                            .font(.system(size: 11.5, weight: .medium, design: .rounded))
-                            .monospacedDigit()
-                            .contentTransition(.numericText(countsDown: false))   // 每一位數各自往上滾
-                            .animation(.snappy(duration: 0.25), value: d.tokens)
-                            .foregroundColor(.white.opacity(0.35))
-                            .lineLimit(1)
-                    }
-                }
-                }
+    private func wingPill(_ snapshot: ProviderSnapshot, isLeft: Bool) -> some View {
+        NotchWingPill(snap: snapshot, isLeft: isLeft, showText: !expanded && (t.showCompactQuota || hover),
+                      showDoneBadge: t.unreadBadge, warnThreshold: IslandLayout.quotaWarning)
+    }
+
+    private var taskContent: some View {
+        let working = !finishPhases.contains(d.phase) && d.phase != "idle"
+        return VStack(spacing: IslandLayout.lineGap) {
+            if !d.title.isEmpty {
+                Text(d.title)
+                    .font(.system(size: IslandLayout.titleSize, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.78))
+                    .lineLimit(1)
+            }
+            if !d.topLine.isEmpty {
+                Text(d.topLine)
+                    .font(.system(size: IslandLayout.detailSize))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .lineLimit(1)
+            }
+            HStack(spacing: 10) {
+                SpinningAgentIcon(brand: d.brand, size: IslandLayout.glyphSize, spinning: working,
+                                  phase: d.phase, usePhaseColor: true)
+                RollingLabel(text: d.label, size: IslandLayout.labelSize)
+                    .modifier(Shimmer(on: working))
+            }
         }
         .frame(maxWidth: .infinity)
     }
@@ -1127,7 +858,6 @@ struct IslandBody: View {
 
 final class ScreenState: ObservableObject {
     @Published var hover = false
-    @Published var yielded = false     // 滑鼠經過小島本體，小島先縮回瀏海讓開
     @Published var clickedOpen = false
 }
 
@@ -1146,80 +876,34 @@ struct PillView: View {
     @ObservedObject var screen: ScreenState
     @ObservedObject var presence: Presence
     let id: Int
-    let top: CGFloat
     let collapsed: CGSize
     let screenWidth: CGFloat
 
     var body: some View {
-        let isActiveScreen = presence.active == id
-        let exp = isExpanded(model: model, tuning: tuning, screen: screen, active: isActiveScreen)
-        let d = currentDisplay(model: model, tuning: tuning, expanded: exp)
-        IslandBody(d: d, t: tuning.t, top: top, collapsed: collapsed, expanded: exp,
-                   hover: screen.hover, showWings: isActiveScreen,
-                   offsetX: clampedIslandOffset(tuning.islandOffset, tuning.t, collapsed: collapsed, screenWidth: screenWidth))
-            // 阻尼越低越彈：展開會衝過頭再回來；收合會先縮過頭（藏在瀏海裡），再彈出一點點才定住。
-            .animation(.spring(response: 0.5, dampingFraction: max(0.3, 1 - tuning.t.bounce / 100 * 0.75)),
-                       value: exp)
-            .animation(.spring(response: 0.34, dampingFraction: 0.85), value: d)
-            // 滑鼠移上去：黑膠囊彈性地往兩側長出來，用量文字跟著淡入；移開時再縮回去
-            .animation(.spring(response: 0.42, dampingFraction: max(0.55, 1 - tuning.t.bounce / 100 * 0.5)),
-                       value: screen.hover)
-            .animation(.spring(response: 0.25, dampingFraction: 0.9), value: tuning.t)
+        let active = presence.active == id
+        let expanded = active && screen.clickedOpen
+        let display = currentDisplay(model: model)
+        IslandBody(d: display, t: tuning.t, collapsed: collapsed, expanded: expanded,
+                   hover: screen.hover,
+                   offsetX: clampedIslandOffset(tuning.islandOffset, collapsed: collapsed, screenWidth: screenWidth))
+            .opacity(active ? 1 : 0)
+            .animation(.spring(response: 0.42, dampingFraction: 0.82), value: expanded)
+            .animation(.spring(response: 0.42, dampingFraction: 0.76), value: screen.hover)
+            .animation(.spring(response: 0.36, dampingFraction: 0.80), value: tuning.t.showCompactQuota)
+            .animation(.spring(response: 0.34, dampingFraction: 0.85), value: display.key)
     }
 }
 
-func isExpanded(model: StateModel, tuning: TuningStore, screen: ScreenState, active: Bool) -> Bool {
-    guard active else { return false }
-    if tuning.preview { return true }
-    if tuning.t.mode == .compact { return screen.clickedOpen }
-    if screen.yielded { return false }
-    if screen.hover { return true }
-    switch tuning.t.mode {
-    case .compact: return false
-    case .always: return true
-    case .hover: return tuning.t.popOnFinish && model.finishing
-    case .auto: return model.expanded
+func currentDisplay(model: StateModel) -> Display {
+    if !model.expanded || model.viewingQuotaPage {
+        return Display(kind: .dashboard, key: "dashboard", pages: model.pages, page: model.page, slide: model.slide)
     }
-}
-
-// 想事情時顯示的字：取自 Claude Code 轉圈時用的清單（原字照抄，從安裝的 Claude Code 裡找出來的），
-// 只挑一般人一看就懂的常見字，中英文介面都用英文原字。Claude Code 不會告訴 hook 它當下選了哪個字，
-// 所以小島是自己挑：同一輪固定一組順序，每 8 秒換下一個。
-let thinkingVerbs = ["Thinking", "Pondering", "Whirring", "Brewing", "Cooking", "Baking", "Crafting", "Creating",
-                     "Computing", "Calculating", "Considering", "Processing", "Generating", "Imagining", "Sketching", "Composing",
-                     "Doodling", "Spinning", "Swirling", "Flowing", "Wandering", "Tinkering", "Working", "Puzzling",
-                     "Grooving", "Vibing", "Moonwalking", "Orbiting", "Improvising", "Clauding"]
-
-func shownLabel(_ s: IslandState, _ t: Tuning) -> String {
-    let label = s.label.isEmpty ? "Working" : s.label
-    guard t.funVerbs, s.phase == "thinking", label == "Thinking" else { return label }
-    let step = Int(Date().timeIntervalSince1970 / 8)
-    let seed = Int(s.since.truncatingRemainder(dividingBy: 100_000) * 7) + step * 13
-    return thinkingVerbs[((seed % thinkingVerbs.count) + thinkingVerbs.count) % thinkingVerbs.count] + "…"
-}
-
-func currentDisplay(model: StateModel, tuning: TuningStore, expanded: Bool) -> Display {
-    if tuning.preview { return .sample }
-    if model.expanded {
-        if model.viewingQuotaPage {
-            return Display(kind: .dashboard, brand: model.currentBrand, phase: "idle", label: "",
-                           topLine: "", tokens: "", title: "", key: "dashboard",
-                           pages: model.pages, page: model.page, slide: model.slide)
-        }
-        let top = model.state.detail.isEmpty ? model.state.task : model.state.detail
-        // 同時有好幾個任務時，最上面加一行 session 標題，分得出是哪一個；還沒有標題就用專案名稱。
-        let name = model.state.title.isEmpty ? model.state.project : model.state.title
-        let title = model.pages > 2 && tuning.t.showTitle ? name : ""
-        return Display(kind: .task,
-                       brand: model.currentBrand,
-                       phase: model.state.phase,
-                       label: shownLabel(model.state, tuning.t),
-                       topLine: top,
-                       tokens: fmtTokens(model.tokensShown),
-                       title: title, key: model.currentID, pages: model.pages, page: model.page, slide: model.slide)
-    }
-    // 沒有任務卻展開（常駐或滑鼠靠近瀏海）時，直接顯示「額度與任務提醒看板」
-    return .ready
+    let topLine = model.state.detail.isEmpty ? model.state.task : model.state.detail
+    let name = model.state.title.isEmpty ? model.state.project : model.state.title
+    return Display(kind: .task, brand: model.currentBrand, phase: model.state.phase,
+                   label: model.state.label.isEmpty ? L("處理中", "Working") : model.state.label,
+                   topLine: topLine, title: model.pages > 2 ? name : "",
+                   key: model.currentID, pages: model.pages, page: model.page, slide: model.slide)
 }
 
 final class IslandPanel: NSPanel {
@@ -1232,7 +916,6 @@ struct IslandPress {
     let start: NSPoint
     let offset: Double
     var moved = false
-    var toggle = false
 }
 
 final class IslandController {
@@ -1242,29 +925,20 @@ final class IslandController {
     let panel: IslandPanel
     let state = ScreenState()
     let islandTop: CGFloat
-    let top: CGFloat
     let collapsed: CGSize
-    private var leftAt: Date?
-    private var enteredAt: Date?
-    private var bodyEnteredAt: Date?
-    private var hoverFromNotch = false
-    static let panelHeight: CGFloat = 360
+    static let panelHeight: CGFloat = 400
 
     init(screen: NSScreen, primary: Bool, menuBarHeight: CGFloat,
          model: StateModel, tuning: TuningStore, presence: Presence) {
         self.screen = screen
         self.primary = primary
         self.id = displayID(screen)
-        // 小島貼在螢幕最頂端（蓋住選單列／瀏海），可以左右拖動
+        // 小島貼在螢幕最頂端（蓋在選單列／瀏海之上），可按住左右拖動
         islandTop = screen.frame.maxY
-        if let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea {
-            let notch = CGSize(width: screen.frame.width - l.width - r.width, height: l.height)
-            top = notch.height
-            collapsed = notch
+        if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
+            collapsed = CGSize(width: screen.frame.width - left.width - right.width, height: left.height)
         } else {
-            // 沒有瀏海：收合時高度為 0，從螢幕上緣往下長出來；展開時內容避開選單列高度。
-            top = max(24, menuBarHeight, screen.safeAreaInsets.top)
-            collapsed = CGSize(width: primary ? 200 : 180, height: 0)
+            collapsed = .zero
         }
 
         let f = NSRect(x: screen.frame.minX, y: islandTop - Self.panelHeight,
@@ -1274,12 +948,12 @@ final class IslandController {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)))   // 要蓋在選單列之上
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)))
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         panel.ignoresMouseEvents = true
         panel.contentView = NSHostingView(rootView: PillView(
             model: model, tuning: tuning, screen: state, presence: presence,
-            id: id, top: top, collapsed: collapsed, screenWidth: screen.frame.width))
+            id: id, collapsed: collapsed, screenWidth: screen.frame.width))
         panel.setFrame(f, display: true)
         panel.orderFrontRegardless()
     }
@@ -1288,37 +962,29 @@ final class IslandController {
 
     // 小島目前的水平中心（螢幕座標）
     func centerX(_ tuning: TuningStore) -> CGFloat {
-        screen.frame.midX + clampedIslandOffset(tuning.islandOffset, tuning.t, collapsed: collapsed,
+        screen.frame.midX + clampedIslandOffset(tuning.islandOffset, collapsed: collapsed,
                                                 screenWidth: screen.frame.width)
     }
 
     func clampOffset(_ raw: Double, _ tuning: TuningStore) -> Double {
-        Double(clampedIslandOffset(raw, tuning.t, collapsed: collapsed, screenWidth: screen.frame.width))
+        Double(clampedIslandOffset(raw, collapsed: collapsed, screenWidth: screen.frame.width))
     }
 
-    private func topZone(_ size: CGSize, margin: CGFloat, _ tuning: TuningStore) -> NSRect {
-        NSRect(x: centerX(tuning) - size.width / 2 - 8,
-               y: islandTop - size.height - margin,
-               width: size.width + 16, height: size.height + margin)
+    private func topZone(_ size: CGSize, _ tuning: TuningStore) -> NSRect {
+        NSRect(x: centerX(tuning) - size.width / 2, y: islandTop - size.height,
+               width: size.width, height: size.height)
     }
 
-    private func compactHeader(_ tuning: TuningStore) -> CGSize {
-        compactNotchSize(tuning.t, collapsed: collapsed,
-                         showWingText: shouldShowWingText(tuning.t, hover: state.hover))
-    }
-
-    // 點在緊湊模式的瀏海（或已打開的看板頂端）上？
     func headerContains(_ point: NSPoint, model: StateModel, tuning: TuningStore) -> Bool {
-        var header = compactHeader(tuning)
+        var header = compactNotchSize(tuning.t, collapsed: collapsed, hover: state.hover)
         if state.clickedOpen {
-            let display = currentDisplay(model: model, tuning: tuning, expanded: true)
-            header.width = islandSize(display, tuning.t, top: top, collapsed: collapsed, expanded: true).width
+            header.width = islandSize(currentDisplay(model: model), tuning.t,
+                                      collapsed: collapsed, expanded: true, hover: state.hover).width
         }
-        if header.height == 0 { header = CGSize(width: max(200, header.width), height: 5) }
-        return topZone(header, margin: 0, tuning).contains(point)
+        return topZone(header, tuning).contains(point)
     }
 
-    func toggleCompact(model: StateModel) {
+    func toggle(model: StateModel) {
         state.clickedOpen.toggle()
         if state.clickedOpen {
             model.showQuota()
@@ -1326,115 +992,15 @@ final class IslandController {
         }
     }
 
-    // 滑鼠在熱區裡停一下（0.15 秒）才展開，只是擦過不會打開；離開後稍等一下才收，免得邊緣抖動時一直開開關關。
-    func trackMouse(_ p: NSPoint, model: StateModel, tuning: TuningStore, presence: Presence) {
+    func trackMouse(_ point: NSPoint, model: StateModel, tuning: TuningStore, presence: Presence) {
         let active = presence.active == id
-        let compactMode = tuning.t.mode == .compact
-        if state.clickedOpen && (!active || !compactMode) { state.clickedOpen = false }
-        let exp = isExpanded(model: model, tuning: tuning, screen: state, active: active)
-        let d = currentDisplay(model: model, tuning: tuning, expanded: exp)
-        let size = islandSize(d, tuning.t, top: top, collapsed: collapsed, expanded: exp, hover: state.hover)
-        let compact = compactHeader(tuning)
-        let zone: NSRect
-        if exp {
-            zone = topZone(size, margin: 8, tuning)
-        } else if compact.height > 0 {
-            zone = topZone(compact, margin: 0, tuning)
-        } else {
-            let width: CGFloat = compactMode ? max(200, compact.width) : 304
-            zone = topZone(CGSize(width: width, height: 5), margin: 0, tuning)
-        }
-
-        let inside = zone.contains(p)
-        let grab = inside && (compactMode ? active : exp && (model.expanded || d.kind == .dashboard))
-        if panel.ignoresMouseEvents == grab { panel.ignoresMouseEvents = !grab }
-
-        if compactMode {
-            if state.yielded { state.yielded = false }
-            if state.hover != (active && inside) { state.hover = active && inside }
-            return
-        }
-
-        updateYield(p, model: model, tuning: tuning, presence: presence)
-        if inside {
-            leftAt = nil
-            if !state.hover {
-                if enteredAt == nil { enteredAt = Date() }
-                if exp || Date().timeIntervalSince(enteredAt!) > 0.15 {
-                    state.hover = true
-                    enteredAt = nil
-                    UsageMonitor.shared.acknowledgeReminders()
-                }
-            }
-        } else {
-            enteredAt = nil                        // 擦過就走：下次要重新停留才算
-            if state.hover {
-                if leftAt == nil { leftAt = Date() }
-                if let l = leftAt, Date().timeIntervalSince(l) > 0.35 {
-                    state.hover = false
-                    hoverFromNotch = false
-                    leftAt = nil
-                }
-            } else {
-                hoverFromNotch = false
-            }
-        }
-    }
-
-    // 滑鼠經過時讓開：指標進到「自動彈出」的任務小島本體（會擋住畫面的地方）就縮回瀏海；
-    // 若沒有任務、使用者主動從頂部懸停打開額度看板，或先碰了頂部瀏海再往下移，則維持展開方便查看與點擊。
-    private func updateYield(_ p: NSPoint, model: StateModel, tuning: TuningStore, presence: Presence) {
-        guard tuning.t.yieldOnHover, tuning.dragOffset == nil, presence.active == id, model.expanded else {
-            if state.yielded { state.yielded = false }
-            return
-        }
-        let full = islandSize(currentDisplay(model: model, tuning: tuning, expanded: true), tuning.t,
-                              top: top, collapsed: collapsed, expanded: true, hover: state.hover)
-        let body = NSRect(x: centerX(tuning) - full.width / 2 - 4, y: islandTop - full.height - 4,
-                          width: full.width + 8, height: full.height + 4)
-        let compact = compactNotchSize(tuning.t, collapsed: collapsed, showWingText: true)
-        let notchH = max(compact.height, collapsed.height, 6)
-        let notchW = max(compact.width, collapsed.width, 200)
-        let notch = NSRect(x: centerX(tuning) - notchW / 2 - 12, y: islandTop - notchH,
-                           width: notchW + 24, height: notchH)
-        if notch.contains(p) { hoverFromNotch = true }
-        if !body.insetBy(dx: -28, dy: -28).contains(p) { hoverFromNotch = false }
-
-        if state.yielded {
-            bodyEnteredAt = nil
-            if !body.insetBy(dx: -28, dy: -28).contains(p) || notch.contains(p) { state.yielded = false }
-        } else if body.contains(p) && !notch.contains(p) && !hoverFromNotch
-                    && isExpanded(model: model, tuning: tuning, screen: state, active: true) {
-            if bodyEnteredAt == nil { bodyEnteredAt = Date() }
-            if Date().timeIntervalSince(bodyEnteredAt!) > 0.15 {
-                state.yielded = true
-                state.hover = false
-                bodyEnteredAt = nil
-            }
-        } else {
-            bodyEnteredAt = nil
-        }
-    }
-}
-
-// MARK: - 設定面板
-
-struct PreviewCard: View {
-    let t: Tuning
-    let notch = CGSize(width: 208, height: 37.5)
-
-    var body: some View {
-        ZStack(alignment: .top) {
-            LinearGradient(colors: [Color(red: 0.20, green: 0.52, blue: 0.72),
-                                    Color(red: 0.07, green: 0.12, blue: 0.22)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            IslandBody(d: .sample, t: t, top: notch.height, collapsed: notch, expanded: true)
-                .animation(.spring(response: 0.25, dampingFraction: 0.9), value: t)
-        }
-        .frame(height: 170)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .strokeBorder(Color.primary.opacity(0.08)))
+        if !active && state.clickedOpen { state.clickedOpen = false }
+        let size = islandSize(currentDisplay(model: model), tuning.t,
+                              collapsed: collapsed, expanded: state.clickedOpen, hover: state.hover)
+        let inside = active && topZone(size, tuning).contains(point)
+        if state.hover != inside { state.hover = inside }
+        let ignoresMouse = !inside
+        if panel.ignoresMouseEvents != ignoresMouse { panel.ignoresMouseEvents = ignoresMouse }
     }
 }
 
@@ -1475,52 +1041,23 @@ final class SoundPreview {
     }
 }
 
-// 選單列圖示：7×6 的點陣貓臉（兩個尖耳朵、兩個眼睛），跟 app 裡的點陣貓同一個風格。
-// 設成 template，系統會依淺色／深色選單列自動換成黑或白。
-func menuBarIcon() -> NSImage {
-    let face = ["X.....X",
-                "XX...XX",
-                "XXXXXXX",
-                "X.XXX.X",
-                "XXXXXXX",
-                ".XXXXX."]
-    let pitch: CGFloat = 2.5, dot: CGFloat = 2.1
-    let w = CGFloat(face[0].count) * pitch, h = CGFloat(face.count) * pitch
-    let img = NSImage(size: NSSize(width: w, height: h), flipped: true) { _ in
-        NSColor.black.setFill()
-        for (r, row) in face.enumerated() {
-            for (c, ch) in row.enumerated() where ch == "X" {
-                NSBezierPath(ovalIn: NSRect(x: CGFloat(c) * pitch + (pitch - dot) / 2,
-                                            y: CGFloat(r) * pitch + (pitch - dot) / 2, width: dot, height: dot)).fill()
-            }
-        }
-        return true
-    }
-    img.isTemplate = true
-    img.accessibilityDescription = "Agent Island"
-    return img
-}
-
 // MARK: - App
 
 let appTuning = TuningStore()
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUserNotificationCenterDelegate {
     var islands: [IslandController] = []
     var press: IslandPress?            // 在小島上按下滑鼠：用來分辨「點一下」和「拖動」
     var stateTimer: Timer!
     var mouseTimer: Timer!
-    var statusItem: NSStatusItem!
     var tuningWindow: NSWindow?
     var weeklyReportWindow: WeeklyReportPanel?
-    var demoWindow: NSWindow?
-    let demo = DemoRunner()
     let model = StateModel()
     let tuning = appTuning
     let presence = Presence()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        demo.clear()                                // 上次沒收掉的示範檔
+        installMainMenu()
         NotificationCenter.default.addObserver(forName: openSettingsNotification, object: nil, queue: .main) { [weak self] _ in
             self?.openTuning()
         }
@@ -1532,35 +1069,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                                                object: nil, queue: .main) { [weak self] _ in
             self?.buildIslands()
         }
-
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = menuBarIcon()
-        let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: L("設定…", "Settings…"), action: #selector(openTuning), keyEquivalent: ","))
-        if isDevBuild {
-            menu.addItem(NSMenuItem(title: L("示範模式（錄影用）…", "Demo mode (for recording)…"), action: #selector(openDemo), keyEquivalent: "d"))
-        }
-        menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: L("關於", "About"), action: #selector(openAbout), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: L("結束", "Quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
-        menu.delegate = self
-        statusItem.menu = menu
         LoginItem.setUpOnFirstLaunch()
 
-        // 自動更新（Sparkle，每小時檢查）；點更新通知直接打開更新視窗
         UNUserNotificationCenter.current().delegate = self
         DoneNotifier.start()
-        Updater.shared.start(automatic: tuning.t.autoUpdate)
-        // 測試用（只有測試版）：--check-updates-now 在背景檢查一次（找到就出現標題列按鈕）；
-        // --auto-install-update 找到就直接下載、安裝、重開
-        if isDevBuild, CommandLine.arguments.contains("--check-updates-now") || CommandLine.arguments.contains("--auto-install-update") {
-            Updater.shared.testAutoInstall = CommandLine.arguments.contains("--auto-install-update")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { Updater.shared.checkInBackground() }
-        }
-        // 錄 README 動圖用：啟動參數 --demo-flow，1.5 秒後自動播一次「一般任務」
-        if isDevBuild, CommandLine.arguments.contains("--demo-flow") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.demo.playFlow() }
-        }
 
         // Codex：讀它的工作紀錄，任務也顯示在小島上；同時啟動用量與提醒監控
         CodexWatcher.shared.enabled = { [weak self] in self?.tuning.t.codexEnabled ?? false }
@@ -1575,9 +1087,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
         stateTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
             guard let self else { return }
-            self.model.popOnFinish = self.tuning.t.mode != .compact && self.tuning.t.popOnFinish
             idlePauseSeconds = self.tuning.t.idlePause
-            self.model.tick(keepQuotaPage: self.tuning.t.mode == .compact && self.islands.contains { $0.state.clickedOpen })
+            self.model.islandIsOpen = self.islands.contains { $0.state.clickedOpen }
+            self.model.tick(keepQuotaPage: self.model.islandIsOpen)
         }
         mouseTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
             guard let self else { return }
@@ -1585,7 +1097,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             for c in self.islands where !(self.press?.moved == true && self.press?.island === c) {   // 拖動中不改滑鼠攔截，免得拖到一半掉了
                 c.trackMouse(p, model: self.model, tuning: self.tuning, presence: self.presence)
             }
-            self.model.anyHovered = self.islands.contains { $0.state.hover }
             self.followMouse(p)
         }
 
@@ -1593,20 +1104,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             guard let self else { return event }
             guard let window = event.window as? IslandPanel,
                   let island = self.islands.first(where: { $0.panel === window }) else {
-                self.closeCompactIslands()
+                self.closeIslands()
                 return event
             }
             let point = window.convertPoint(toScreen: event.locationInWindow)
-            var press = IslandPress(island: island, start: point, offset: self.tuning.islandOffset)
-            // 緊湊模式點瀏海：先記下來，放手時沒拖動才算「點一下」開關
-            if self.tuning.t.mode == .compact, island.id == self.presence.active,
-               island.headerContains(point, model: self.model, tuning: self.tuning) {
-                press.toggle = true
-                self.press = press
-                return nil
-            }
-            self.press = press
-            return event
+            guard island.id == self.presence.active,
+                  island.headerContains(point, model: self.model, tuning: self.tuning) else { return event }
+            self.press = IslandPress(island: island, start: point, offset: self.tuning.islandOffset)
+            return nil
         }
         // 按住小島左右拖：移動小島的水平位置（一直貼在螢幕頂端）
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDragged) { [weak self] event in
@@ -1614,7 +1119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             let p = NSEvent.mouseLocation
             let dx = p.x - press.start.x
             if !press.moved {
-                guard abs(dx) >= 4 || abs(p.y - press.start.y) >= 4 else { return event }
+                guard abs(dx) >= 4 else { return event }
                 press.moved = true
                 self.press = press
             }
@@ -1627,28 +1132,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             if press.moved {
                 if let o = self.tuning.dragOffset { self.tuning.t.islandOffset = o }
                 self.tuning.dragOffset = nil
-                if press.toggle { return nil }
-                // 按下時交給了按鈕：把放開的位置移到很遠，讓按鈕取消而不是觸發
-                return NSEvent.mouseEvent(with: .leftMouseUp, location: NSPoint(x: -10_000, y: -10_000),
-                                          modifierFlags: event.modifierFlags, timestamp: event.timestamp,
-                                          windowNumber: event.windowNumber, context: nil,
-                                          eventNumber: event.eventNumber, clickCount: event.clickCount,
-                                          pressure: 0) ?? event
+            } else {
+                press.island.toggle(model: self.model)
             }
-            if press.toggle {
-                press.island.toggleCompact(model: self.model)
-                return nil
-            }
-            return event
+            return nil
         }
-        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            self?.closeCompactIslands()
+        NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
+            self?.closeIslands()
         }
 
-        // 在小島上按右鍵：收起目前這個任務
+        // 在小島上按右鍵：彈出管理選單（設定、周報、關於、結束；若有任務卡片也提供收起目前任務）
         NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { [weak self] e in
-            guard let self, self.isInteractiveIsland(e.window) else { return e }
-            self.model.dismissCurrent()
+            guard let self, let panel = e.window as? IslandPanel,
+                  let island = self.islands.first(where: { $0.panel === panel && $0.id == self.presence.active }) else {
+                return e
+            }
+            self.showIslandContextMenu(event: e, on: island)
             return nil
         }
 
@@ -1662,11 +1161,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     private func isInteractiveIsland(_ window: NSWindow?) -> Bool {
         guard let panel = window as? IslandPanel else { return false }
-        return tuning.t.mode != .compact || islands.contains { $0.panel === panel && $0.state.clickedOpen }
+        return islands.contains { $0.panel === panel && $0.state.clickedOpen }
     }
 
-    private func closeCompactIslands() {
-        guard tuning.t.mode == .compact else { return }
+    private func closeIslands() {
         for island in islands where island.state.clickedOpen { island.state.clickedOpen = false }
     }
 
@@ -1746,28 +1244,82 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     @objc func openAbout() {
         NSApp.activate(ignoringOtherApps: true)
-        let credits = NSAttributedString(string: L("你的 AI Agent 在做什麼，瀏海上一眼就知道。\nMIT 授權，詳見 設定 → 關於。", "See what your AI agent is doing at a glance, right in your MacBook's notch.\nMIT License. Details: Settings → About."),
+        let credits = NSAttributedString(string: L("你的 AI Agent 任務狀態與額度，螢幕頂端一眼掌握。\nMIT 授權，詳見 設定 → 關於。", "Track your AI agents' live status and quotas right at the top of your screen.\nMIT License. Details: Settings → About."),
                                          attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
     }
 
-    // 選單打開前：有新版本就在最上面放「更新到 x.y.z…」
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.items.filter { $0.tag == 99 }.forEach { menu.removeItem($0) }
-        let titles = [L("設定…", "Settings…")] + (isDevBuild ? [L("示範模式（錄影用）…", "Demo mode (for recording)…")] : []) + ["",
-                      L("關於", "About"), L("結束", "Quit")]
-        for (item, title) in zip(menu.items, titles) where !item.isSeparatorItem { item.title = title }
-        if let v = Updater.shared.latestVersion {
-            let item = NSMenuItem(title: L("有新版本 \(v)，更新…", "Update to \(v)…"), action: #selector(openUpdate), keyEquivalent: "")
-            item.tag = 99
-            menu.insertItem(item, at: 0)
-            let sep = NSMenuItem.separator()
-            sep.tag = 99
-            menu.insertItem(sep, at: 1)
-        }
+    @objc func dismissCurrentTask() {
+        model.dismissCurrent()
     }
 
-    @objc func openUpdate() { Updater.shared.checkNow() }
+    @objc func openWeeklyReportAction() {
+        openWeeklyReport()
+    }
+
+    private func installMainMenu() {
+        // 讓設定／周報視窗支援 macOS 標準快捷鍵：⌘Q 結束、⌘W 關閉視窗、⌘, 設定、⌘C/V 編輯
+        let main = NSMenu()
+        let appItem = NSMenuItem()
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: L("設定…", "Settings…"), action: #selector(openTuning), keyEquivalent: ",")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: L("結束 Agent Bar", "Quit Agent Bar"),
+                        action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appItem.submenu = appMenu
+        main.addItem(appItem)
+
+        let windowItem = NSMenuItem()
+        let windowMenu = NSMenu(title: L("視窗", "Window"))
+        windowMenu.addItem(withTitle: L("關閉視窗", "Close Window"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowItem.submenu = windowMenu
+        main.addItem(windowItem)
+
+        let editItem = NSMenuItem()
+        let editMenu = NSMenu(title: L("編輯", "Edit"))
+        editMenu.addItem(withTitle: L("拷貝", "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: L("貼上", "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: L("全選", "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = editMenu
+        main.addItem(editItem)
+
+        NSApp.mainMenu = main
+    }
+
+    private func showIslandContextMenu(event: NSEvent, on island: IslandController) {
+        let menu = NSMenu()
+        if island.state.clickedOpen && model.expanded && !model.viewingQuotaPage {
+            let dismiss = NSMenuItem(title: L("收起目前任務", "Dismiss Current Task"),
+                                     action: #selector(dismissCurrentTask), keyEquivalent: "")
+            dismiss.target = self
+            menu.addItem(dismiss)
+            menu.addItem(.separator())
+        }
+        let weekly = NSMenuItem(title: L("周報…", "Weekly Report…"),
+                                action: #selector(openWeeklyReportAction), keyEquivalent: "")
+        weekly.target = self
+        menu.addItem(weekly)
+
+        let settings = NSMenuItem(title: L("設定…", "Settings…"),
+                                  action: #selector(openTuning), keyEquivalent: ",")
+        settings.target = self
+        menu.addItem(settings)
+
+        menu.addItem(.separator())
+
+        let about = NSMenuItem(title: L("關於 Agent Bar", "About Agent Bar"),
+                               action: #selector(openAbout), keyEquivalent: "")
+        about.target = self
+        menu.addItem(about)
+
+        let quit = NSMenuItem(title: L("結束 Agent Bar", "Quit Agent Bar"),
+                              action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(quit)
+
+        if let view = island.panel.contentView {
+            NSMenu.popUpContextMenu(menu, with: event, for: view)
+        }
+    }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
@@ -1777,8 +1329,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if content.threadIdentifier == "done" {
             DoneNotifier.returnToTask(tty: content.userInfo["tty"] as? String,
                                       app: content.userInfo["app"] as? String)   // 完成通知：回到任務所在的終端機
-        } else {
-            Updater.shared.checkNow()                   // 更新通知：直接打開更新視窗
         }
         completionHandler()
     }
@@ -1799,7 +1349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 640),
                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                              backing: .buffered, defer: false)
-            w.title = L("Agent Island 設定", "Agent Island Settings")
+            w.title = L("Agent Bar 設定", "Agent Bar Settings")
             // 跟 Claude 桌面版的設定一樣：沒有標題列、深色、內容直接頂到上緣
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
@@ -1816,22 +1366,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         tuningWindow?.makeKeyAndOrderFront(nil)
     }
 
-    @objc func openDemo() {
-        if demoWindow == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 620),
-                             styleMask: [.titled, .closable, .resizable],
-                             backing: .buffered, defer: false)
-            w.title = L("Agent Island 示範模式", "Agent Island Demo")
-            w.isReleasedWhenClosed = false
-            w.contentView = NSHostingView(rootView: DemoView(demo: demo, store: tuning))
-            w.delegate = self
-            w.center()
-            demoWindow = w
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        demoWindow?.makeKeyAndOrderFront(nil)
-    }
-
     func openWeeklyReport() {
         if weeklyReportWindow == nil {
             let window = WeeklyReportPanel()
@@ -1842,21 +1376,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         weeklyReportWindow?.makeKeyAndOrderFront(nil)
     }
 
-    // 關掉的視窗要真的釋放：設定視窗裡有會動的預覽，只是藏起來的話會一直在背景跑動畫、很耗電。
+    // 關閉後釋放視窗及其內容。
     func windowWillClose(_ notification: Notification) {
         let w = notification.object as? NSWindow
         if let weeklyReportWindow, w === weeklyReportWindow {
             self.weeklyReportWindow = nil
             return
         }
-        if w === demoWindow {
-            demo.clear()                                // 關掉示範視窗 = 結束示範
-        } else {
-            tuning.preview = false
-        }
         DispatchQueue.main.async { [weak self] in
             w?.contentView = nil
-            if w === self?.demoWindow { self?.demoWindow = nil }
             if w === self?.tuningWindow { self?.tuningWindow = nil }
         }
     }

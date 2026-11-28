@@ -3,12 +3,28 @@ import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
 
-let openWeeklyReportNotification = Notification.Name("AgentIslandOpenWeeklyReport")
+let openWeeklyReportNotification = Notification.Name("AgentBarOpenWeeklyReport")
 
 // MARK: - 用量與價格
 
 private enum WeeklyProvider: String, Codable, CaseIterable {
-    case claude, codex
+    case claude, codex, antigravity
+
+    var brand: AgentBrand {
+        switch self {
+        case .claude: return .claude
+        case .codex: return .codex
+        case .antigravity: return .antigravity
+        }
+    }
+
+    static func from(_ brand: AgentBrand) -> Self {
+        switch brand {
+        case .claude: return .claude
+        case .codex: return .codex
+        case .antigravity: return .antigravity
+        }
+    }
 }
 
 private struct WeeklyTokens: Codable {
@@ -94,15 +110,38 @@ private struct WeeklyRate {
         ("o4-mini", .init(input: 1.10, output: 4.40, cacheWrite: 1.10, cacheRead: 0.275)),
     ]
 
+    private static let gemini: [(String, Self)] = [
+        ("gemini-4-carbon", .init(input: 2.50, output: 15, cacheWrite: 2.50, cacheRead: 0.25)),
+        ("gemini-4-hydrogen", .init(input: 1.25, output: 10, cacheWrite: 1.25, cacheRead: 0.125)),
+        ("gemini-4-neon", .init(input: 0.30, output: 2.50, cacheWrite: 0.30, cacheRead: 0.03)),
+        ("gemini-3", .init(input: 1.25, output: 10, cacheWrite: 1.25, cacheRead: 0.125)),
+        ("gemini-2.5-pro", .init(input: 1.25, output: 10, cacheWrite: 1.25, cacheRead: 0.125)),
+        ("gemini-2.5-flash", .init(input: 0.30, output: 2.50, cacheWrite: 0.30, cacheRead: 0.03)),
+        ("gemini-", geminiDefault),
+    ]
+
     private static let claudeDefault = Self(input: 3, output: 15, cacheWrite: 3.75, cacheRead: 0.30, longCacheWrite: 6)
     private static let codexDefault = Self(input: 1.25, output: 10, cacheWrite: 1.25, cacheRead: 0.125)
+    private static let geminiDefault = Self(input: 1.25, output: 10, cacheWrite: 1.25, cacheRead: 0.125)
 
     static func cost(_ tokens: WeeklyTokens, model: String, provider: WeeklyProvider) -> Double {
         let lower = model.lowercased()
-        let name = provider == .claude ? lower.replacingOccurrences(of: ".", with: "-") : lower
-        let rates = provider == .claude ? claude : codex
-        let fallback = provider == .claude ? claudeDefault : codexDefault
-        let rate = rates.first { name.hasPrefix($0.0) }?.1 ?? fallback
+        let normalized = lower.replacingOccurrences(of: ".", with: "-")
+        let rate: Self
+        switch provider {
+        case .claude:
+            rate = claude.first { normalized.hasPrefix($0.0) }?.1 ?? claudeDefault
+        case .codex:
+            rate = codex.first { lower.hasPrefix($0.0) }?.1 ?? codexDefault
+        case .antigravity:
+            if normalized.hasPrefix("claude-") {
+                rate = claude.first { normalized.hasPrefix($0.0) }?.1 ?? claudeDefault
+            } else if lower.hasPrefix("gpt-") || lower.hasPrefix("o3") || lower.hasPrefix("o4") {
+                rate = codex.first { lower.hasPrefix($0.0) }?.1 ?? codexDefault
+            } else {
+                rate = gemini.first { lower.hasPrefix($0.0) }?.1 ?? geminiDefault
+            }
+        }
         return (Double(tokens.input) * rate.input + Double(tokens.output) * rate.output
                 + Double(tokens.cacheWrite) * rate.cacheWrite + Double(tokens.cacheRead) * rate.cacheRead
                 + Double(tokens.longCacheWrite) * (rate.longCacheWrite ?? rate.cacheWrite)) / 1_000_000
@@ -128,6 +167,7 @@ private struct WeeklyModel: Identifiable {
 
 private struct WeeklyReport {
     let calendar: Calendar
+    let pair: (left: WeeklyProvider, right: WeeklyProvider)
     var days: [WeeklyDay]
     var providerTokens: [WeeklyProvider: Int64] = [:]
     var models: [WeeklyModel] = []
@@ -168,45 +208,147 @@ private struct WeeklyFileUsage: Codable {
     let size: Int
     var claude: [WeeklyClaudeEntry] = []
     var codex: [WeeklyCodexBucket] = []
+    var antigravity: [WeeklyCodexBucket] = []
 }
 
 private struct WeeklyUsageCache: Codable {
-    static let currentVersion = 1
+    static let currentVersion = 2
     let version: Int
     let timeZone: String
     let files: [String: WeeklyFileUsage]
 }
 
 private enum WeeklyReportReader {
-    private static let queue = DispatchQueue(label: "AgentIsland.weekly-report", qos: .utility)
+    private static let queue = DispatchQueue(label: "AgentBar.weekly-report", qos: .utility)
     private typealias JSONObject = [String: Any]
 
+    // 去掉模型代號尾端的思考等級、日期快照與冗餘修飾詞（同一基礎模型的不同思考檔位合併計算）
+    static func cleanModelName(_ raw: String) -> String {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return "" }
+        // 若是 "Gemini 4 Neon (High)" 這類帶括號的顯示名，先去掉括號裡的思考等級
+        if let paren = s.range(of: #"\s*\((?:minimal|low|medium|high|xhigh|max|thinking|fast)\)\s*$"#,
+                               options: [.regularExpression, .caseInsensitive]) {
+            s.removeSubrange(paren)
+        }
+        // 去掉尾端 8 位日期快照，如 claude-sonnet-4-5-20250929 → claude-sonnet-4-5
+        if let dateRange = s.range(of: #"-\d{8}$"#, options: .regularExpression) {
+            s.removeSubrange(dateRange)
+        }
+        // 去掉尾端思考等級與分檔後綴（可重複多段，如 -tiered-high / -thinking-medium）
+        let suffixes = ["-minimal", "-low", "-medium", "-high", "-xhigh", "-max", "-tiered", "-thinking", "-latest"]
+        var stripped = true
+        while stripped {
+            stripped = false
+            let lower = s.lowercased()
+            for suffix in suffixes where lower.hasSuffix(suffix) && s.count > suffix.count {
+                s.removeLast(suffix.count)
+                stripped = true
+                break
+            }
+        }
+        // 將 claude-opus-5-5 / claude-sonnet-4-5 這類次版本連字號轉成更易讀且更短的點號：claude-opus-5.5
+        s = s.replacingOccurrences(of: #"^((?:claude|gemini)-[a-z]+-\d+)-(\d+)$"#,
+                                   with: "$1.$2",
+                                   options: [.regularExpression, .caseInsensitive])
+        return s
+    }
+
+    private static func resolvePair(tuning: Tuning, displayed: (left: AgentBrand?, right: AgentBrand?),
+                                    providerTokens: [WeeklyProvider: Int64] = [:])
+        -> (allowed: Set<WeeklyProvider>, pair: (left: WeeklyProvider, right: WeeklyProvider))
+    {
+        // 與設定及目前小島顯示的雙工具完全對齊：
+        // 1. 固定組合（如 Antigravity + Codex）→ 只統計並對比這兩個工具；
+        // 2. 自動模式 → 優先採用小島兩翼目前展示的兩個工具；若尚未選好（如剛啟動或 CLI dump），挑有用量的前兩名。
+        if tuning.toolSelection != .automatic {
+            let fixed = tuning.toolSelection.tools.filter(tuning.shows).map(WeeklyProvider.from)
+            let chosen = fixed.isEmpty ? WeeklyProvider.allCases.filter { tuning.shows($0.brand) } : fixed
+            return makePair(from: chosen, tuning: tuning)
+        }
+        let enabled = WeeklyProvider.allCases.filter { tuning.shows($0.brand) }
+        let live = [displayed.left, displayed.right].compactMap { $0 }.filter(tuning.shows).map(WeeklyProvider.from)
+        if live.count >= 2 {
+            return (Set(live), (live[0], live[1]))
+        }
+        let ranked = enabled.sorted { a, b in
+            let ta = providerTokens[a, default: 0], tb = providerTokens[b, default: 0]
+            if ta != tb { return ta > tb }
+            if live.contains(a) != live.contains(b) { return live.contains(a) }
+            return a.rawValue < b.rawValue
+        }
+        let topTwo = Array(ranked.prefix(2))
+        let pairResult = makePair(from: topTwo, tuning: tuning)
+        return (Set(pairResult.allowed), pairResult.pair)
+    }
+
+    private static func makePair(from chosen: [WeeklyProvider], tuning: Tuning)
+        -> (allowed: Set<WeeklyProvider>, pair: (left: WeeklyProvider, right: WeeklyProvider))
+    {
+        let allowed = Set(chosen.isEmpty ? [.antigravity, .codex] : chosen)
+        let left: WeeklyProvider
+        let right: WeeklyProvider
+        if chosen.count >= 2 {
+            // 維持與小島兩翼一致的左右習慣：Claude / Antigravity 在左，Codex 在右
+            if chosen[0] == .codex {
+                left = chosen[1]
+                right = .codex
+            } else {
+                left = chosen[0]
+                right = chosen[1]
+            }
+        } else if let only = chosen.first {
+            if only == .codex {
+                left = tuning.shows(.antigravity) && !tuning.shows(.claude) ? .antigravity : .claude
+                right = .codex
+            } else {
+                left = only
+                right = .codex
+            }
+        } else {
+            left = .antigravity
+            right = .codex
+        }
+        return (allowed, (left, right))
+    }
+
     static func loadInBackground(_ completion: @escaping (WeeklyReport) -> Void) {
+        let tuning = appTuning.t
+        let wing = UsageMonitor.shared.wingPair
+        let displayed = (wing.left?.brand, wing.right?.brand)
         queue.async {
-            let report = load()
+            let report = load(tuning: tuning, displayed: displayed)
             DispatchQueue.main.async { completion(report) }
         }
     }
 
-    static func load(now: Date = Date(), home: URL = FileManager.default.homeDirectoryForCurrentUser,
+    static func load(now: Date = Date(),
+                     tuning: Tuning = appTuning.t,
+                     displayed: (left: AgentBrand?, right: AgentBrand?) = (nil, nil),
+                     home: URL = FileManager.default.homeDirectoryForCurrentUser,
                      cacheURL: URL = URL(fileURLWithPath: islandDataDir).appendingPathComponent("weekly-report-cache.json")) -> WeeklyReport {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
         let today = calendar.startOfDay(for: now)
         let dates = (-6...0).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
         let dayIndices = Dictionary(uniqueKeysWithValues: dates.enumerated().map { ($0.element, $0.offset) })
-        var report = WeeklyReport(calendar: calendar, days: dates.map { WeeklyDay(date: $0) })
-        var modelTotals: [WeeklyModelKey: WeeklyTokens] = [:]
         let start = dates.first ?? today
 
+        struct StagedRecord {
+            let tokens: WeeklyTokens
+            let provider: WeeklyProvider
+            let model: String
+            let day: Date?
+        }
+        var staged: [StagedRecord] = []
+        var rawProviderWeekly: [WeeklyProvider: Int64] = [:]
+
         func add(_ tokens: WeeklyTokens, provider: WeeklyProvider, model: String, day: Date?) {
-            guard tokens.count > 0 else { return }
-            report.lifetimeTokens += tokens.count
-            guard let day, let index = dayIndices[day] else { return }
-            report.days[index].tokens += tokens.count
-            report.providerTokens[provider, default: 0] += tokens.count
-            let key = WeeklyModelKey(provider: provider, name: model)
-            modelTotals[key, default: WeeklyTokens()].add(tokens)
+            guard tokens.count > 0, tuning.shows(provider.brand) else { return }
+            staged.append(StagedRecord(tokens: tokens, provider: provider, model: model, day: day))
+            if let day, dayIndices[day] != nil {
+                rawProviderWeekly[provider, default: 0] += tokens.count
+            }
         }
 
         let manager = FileManager.default
@@ -221,18 +363,27 @@ private enum WeeklyReportReader {
             return parser.date(from: value) ?? plainParser.date(from: value)
         }
 
-        let roots: [(String, WeeklyProvider)] = [
-            (".claude/projects", .claude), (".codex/sessions", .codex), (".codex/archived_sessions", .codex),
+        let roots: [(String, WeeklyProvider, Bool)] = [
+            (".claude/projects", .claude, true),
+            (".codex/sessions", .codex, true),
+            (".codex/archived_sessions", .codex, true),
+            (".gemini/antigravity/brain", .antigravity, false),
+            (".gemini/antigravity-cli/brain", .antigravity, false),
         ]
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
         var currentFiles: [String: WeeklyFileUsage] = [:]
         var claudeEntries: [WeeklyClaudeEntry] = []
         var changed = false
-        for (path, provider) in roots {
+        for (path, provider, skipsHidden) in roots {
             let root = home.appendingPathComponent(path)
+            let options: FileManager.DirectoryEnumerationOptions = skipsHidden ? [.skipsHiddenFiles] : []
             guard let files = manager.enumerator(at: root, includingPropertiesForKeys: Array(keys),
-                                                 options: [.skipsHiddenFiles]) else { continue }
+                                                 options: options) else { continue }
             for case let file as URL in files where file.pathExtension == "jsonl" {
+                if provider == .antigravity {
+                    guard file.lastPathComponent == "transcript.jsonl",
+                          file.path.contains("/.system_generated/logs/") else { continue }
+                }
                 guard let values = try? file.resourceValues(forKeys: keys), values.isRegularFile == true,
                       let modified = values.contentModificationDate, let size = values.fileSize else { continue }
                 let usage: WeeklyFileUsage
@@ -249,6 +400,9 @@ private enum WeeklyReportReader {
                 claudeEntries.append(contentsOf: usage.claude)
                 for bucket in usage.codex {
                     add(bucket.tokens, provider: .codex, model: bucket.model, day: modified >= start ? bucket.day : nil)
+                }
+                for bucket in usage.antigravity {
+                    add(bucket.tokens, provider: .antigravity, model: bucket.model, day: modified >= start ? bucket.day : nil)
                 }
             }
         }
@@ -273,8 +427,23 @@ private enum WeeklyReportReader {
             add(entry.tokens, provider: .claude, model: entry.model, day: entry.date.map { calendar.startOfDay(for: $0) })
         }
 
-        report.models = modelTotals.map { key, tokens in
-            WeeklyModel(id: key, tokens: tokens.count, cost: WeeklyRate.cost(tokens, model: key.name, provider: key.provider))
+        let resolved = resolvePair(tuning: tuning, displayed: displayed, providerTokens: rawProviderWeekly)
+        var report = WeeklyReport(calendar: calendar, pair: resolved.pair, days: dates.map { WeeklyDay(date: $0) })
+        var modelTokens: [WeeklyModelKey: Int64] = [:]
+        var modelCosts: [WeeklyModelKey: Double] = [:]
+        for item in staged where resolved.allowed.contains(item.provider) {
+            report.lifetimeTokens += item.tokens.count
+            guard let day = item.day, let index = dayIndices[day] else { continue }
+            report.days[index].tokens += item.tokens.count
+            report.providerTokens[item.provider, default: 0] += item.tokens.count
+            let baseName = cleanModelName(item.model)
+            let key = WeeklyModelKey(provider: item.provider, name: baseName)
+            modelTokens[key, default: 0] += item.tokens.count
+            modelCosts[key, default: 0] += WeeklyRate.cost(item.tokens, model: item.model, provider: item.provider)
+        }
+
+        report.models = modelTokens.map { key, count in
+            WeeklyModel(id: key, tokens: count, cost: modelCosts[key, default: 0])
         }.sorted {
             if $0.tokens != $1.tokens { return $0.tokens > $1.tokens }
             if $0.id.name != $1.id.name { return $0.id.name < $1.id.name }
@@ -304,13 +473,37 @@ private enum WeeklyReportReader {
         var turnModel: String?
         var firstModel: String?
         var previousTotal: Int64?
+        var seenSteps: Set<Int> = []
 
         try readLines(file, size: size) { line in
             // 大部分行是對話和工具輸出，先找事件標記再解 JSON。
-            let markers = provider == .claude ? claudeMarkers : codexMarkers
+            let markers: [Data]
+            switch provider {
+            case .claude: markers = claudeMarkers
+            case .codex: markers = codexMarkers
+            case .antigravity: markers = antigravityMarkers
+            }
             guard markers.contains(where: { line.range(of: $0) != nil }),
-                  let row = (try? JSONSerialization.jsonObject(with: line)) as? JSONObject,
-                  let type = row["type"] as? String else { return }
+                  let row = (try? JSONSerialization.jsonObject(with: line)) as? JSONObject else { return }
+
+            if provider == .antigravity {
+                if let step = row["step_index"] as? Int {
+                    guard seenSteps.insert(step).inserted else { return }
+                }
+                let input = count(row, "input_tokens")
+                let read = count(row, "cache_read_tokens")
+                let write = count(row, "cache_write_tokens") + count(row, "cache_creation_input_tokens")
+                let output = count(row, "output_tokens")
+                let total = input + read + write + output
+                guard total > 0 else { return }
+                let tokens = WeeklyTokens(count: total, input: input, output: output, cacheWrite: write, cacheRead: read)
+                let day = date(row["created_at"]).map { calendar.startOfDay(for: $0) }
+                let key = CodexBucketKey(day: day, model: nonempty(row["model"]) ?? "")
+                buckets[key, default: WeeklyTokens()].add(tokens)
+                return
+            }
+
+            guard let type = row["type"] as? String else { return }
             if provider == .claude {
                 guard type == "assistant", let message = row["message"] as? JSONObject,
                       let usage = message["usage"] as? JSONObject else { return }
@@ -354,14 +547,20 @@ private enum WeeklyReportReader {
             let key = CodexBucketKey(day: day, model: turnModel ?? sessionModel ?? "")
             buckets[key, default: WeeklyTokens()].add(tokens)
         }
-        result.codex = buckets.map { key, tokens in
+        let mapped = buckets.map { key, tokens in
             WeeklyCodexBucket(day: key.day, model: key.model.isEmpty ? firstModel ?? "" : key.model, tokens: tokens)
+        }
+        if provider == .antigravity {
+            result.antigravity = mapped
+        } else {
+            result.codex = mapped
         }
         return result
     }
 
     private static let claudeMarkers = [Data("\"assistant\"".utf8)]
     private static let codexMarkers = ["token_count", "turn_context", "session_meta"].map { Data(("\"" + $0 + "\"").utf8) }
+    private static let antigravityMarkers = ["input_tokens", "output_tokens"].map { Data(("\"" + $0 + "\"").utf8) }
 
     private static func count(_ object: JSONObject, _ key: String) -> Int64 {
         max(0, object[key] as? Int64 ?? 0)
@@ -472,7 +671,7 @@ private struct WeeklyReportCard: View {
     static let width: CGFloat = 360
     static let height: CGFloat = 470
     private let muted = Color.white.opacity(0.62)
-    private let modelColors: [Color] = [weeklyMint, AgentBrand.codex.color, AgentBrand.claude.color]
+    private var modelColors: [Color] { [weeklyMint, report.pair.right.brand.color, report.pair.left.brand.color] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
@@ -516,7 +715,7 @@ private struct WeeklyReportCard: View {
                 .resizable()
                 .frame(width: 21, height: 21)
                 .accessibilityHidden(true)
-            Text(L("AGENT ISLAND WEEKLY", "AGENT ISLAND WEEKLY"))
+            Text(L("AGENT BAR WEEKLY", "AGENT BAR WEEKLY"))
                 .font(.system(size: 10, weight: .heavy))
                 .tracking(1.5)
             Spacer(minLength: 6)
@@ -559,18 +758,24 @@ private struct WeeklyReportCard: View {
     }
 
     private var providers: some View {
-        let claude = report.share(report.providerTokens[.claude, default: 0])
-        let left = claude > 0 ? AgentBrand.claude.color : AgentBrand.codex.color
-        let right = claude < 1 ? AgentBrand.codex.color : AgentBrand.claude.color
+        let leftBrand = report.pair.left.brand
+        let rightBrand = report.pair.right.brand
+        let leftTokens = report.providerTokens[report.pair.left, default: 0]
+        let rightTokens = report.providerTokens[report.pair.right, default: 0]
+        let pairTotal = leftTokens + rightTokens
+        let leftShare = pairTotal > 0 ? Double(leftTokens) / Double(pairTotal) : 0.5
+        let rightShare = pairTotal > 0 ? Double(rightTokens) / Double(pairTotal) : 0.5
+        let left = leftTokens > 0 ? leftBrand.color : rightBrand.color
+        let right = rightTokens > 0 ? rightBrand.color : leftBrand.color
         let gradient = Gradient(stops: [
             .init(color: left, location: 0),
-            .init(color: left, location: max(0, claude - 0.08)),
-            .init(color: right, location: min(1, claude + 0.08)),
+            .init(color: left, location: max(0, leftShare - 0.08)),
+            .init(color: right, location: min(1, leftShare + 0.08)),
             .init(color: right, location: 1),
         ])
         return VStack(spacing: 6) {
             HStack(spacing: 8) {
-                AgentMarkView(brand: .claude, size: 14)
+                AgentMarkView(brand: leftBrand, size: 14)
                 GeometryReader { geometry in
                     let width = geometry.size.width
                     ZStack(alignment: .leading) {
@@ -579,17 +784,17 @@ private struct WeeklyReportCard: View {
                             .fill(.white)
                             .frame(width: 7, height: 7)
                             .shadow(color: .white.opacity(0.85), radius: 5)
-                            .offset(x: (width - 7) * claude)
+                            .offset(x: (width - 7) * leftShare)
                     }
                 }
                 .frame(height: 7)
-                AgentMarkView(brand: .codex, size: 14)
+                AgentMarkView(brand: rightBrand, size: 14)
             }
             .accessibilityHidden(true)
             HStack {
-                providerLabel(L("Claude", "Claude"), color: AgentBrand.claude.color, share: claude)
+                providerLabel(leftBrand.name, color: leftBrand.color, share: pairTotal > 0 ? leftShare : 0)
                 Spacer()
-                providerLabel(L("Codex", "Codex"), color: AgentBrand.codex.color, share: 1 - claude)
+                providerLabel(rightBrand.name, color: rightBrand.color, share: pairTotal > 0 ? rightShare : 0)
             }
         }
     }
@@ -668,21 +873,24 @@ private struct WeeklyReportCard: View {
 
     private func modelRow(_ model: WeeklyModel, color: Color) -> some View {
         let name = model.id.name.isEmpty ? L("未知模型", "Unknown model") : model.id.name
-        return HStack(spacing: 6) {
+        return HStack(spacing: 5) {
             Circle().fill(color).frame(width: 5, height: 5)
-            Text(name).lineLimit(1).truncationMode(.middle)
+            Text(name)
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+                .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help(name)
             Text(WeeklyFormat.tokens(model.tokens))
-                .frame(width: 49, alignment: .trailing)
+                .frame(width: 46, alignment: .trailing)
                 .minimumScaleFactor(0.7)
             Text(WeeklyFormat.dollars(model.cost))
                 .foregroundStyle(weeklyMint)
-                .frame(width: 46, alignment: .trailing)
+                .frame(width: 36, alignment: .trailing)
                 .minimumScaleFactor(0.7)
             Text(WeeklyFormat.percent(report.share(model.tokens)))
                 .foregroundStyle(muted)
-                .frame(width: 29, alignment: .trailing)
+                .frame(width: 26, alignment: .trailing)
         }
         .font(.system(size: 10, weight: .medium))
         .monospacedDigit()
@@ -730,9 +938,16 @@ final class WeeklyReportPanel: NSPanel {
 }
 
 private struct WeeklyReportView: View {
+    @ObservedObject private var tuning = appTuning
+    @ObservedObject private var usage = UsageMonitor.shared
     @State private var report: WeeklyReport?
     @State private var copied = false
     @State private var exportFailed = false
+
+    private var selectionKey: String {
+        let wing = usage.wingPair
+        return "\(tuning.t.toolSelection.rawValue)-\(tuning.t.claudeVisible)-\(tuning.t.codexEnabled)-\(tuning.t.antigravityVisible)-\(wing.left?.id ?? "")-\(wing.right?.id ?? "")"
+    }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -749,7 +964,7 @@ private struct WeeklyReportView: View {
             }
         }
         .frame(width: 392, height: 522)
-        .onAppear { WeeklyReportReader.loadInBackground { report = $0 } }
+        .task(id: selectionKey) { WeeklyReportReader.loadInBackground { report = $0 } }
         .alert(L("無法匯出周報圖片", "Couldn’t export the weekly report"), isPresented: $exportFailed) {
             Button(L("好", "OK"), role: .cancel) {}
         }
@@ -762,8 +977,8 @@ private struct WeeklyReportView: View {
                 .accessibilityHidden(true)
             Text(L("最近 7 天沒有用量記錄", "No usage in the last 7 days"))
                 .font(.headline)
-            Text(L("有 Claude Code 或 Codex 的本機工作階段記錄時，就能在這裡看到周報。",
-                   "Your weekly report will appear here when Claude Code or Codex records local usage."))
+            Text(L("有 Claude Code、Codex 或 Antigravity 的本機工作階段記錄時，就能在這裡看到周報。",
+                   "Your weekly report will appear here when Claude Code, Codex, or Antigravity records local usage."))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -809,7 +1024,7 @@ private struct WeeklyReportView: View {
         let panel = NSSavePanel()
         panel.title = L("儲存周報圖片", "Save Weekly Report Image")
         panel.allowedContentTypes = [.png]
-        panel.nameFieldStringValue = L("Agent Island 周報.png", "Agent Island Weekly.png")
+        panel.nameFieldStringValue = L("Agent Bar 周報.png", "Agent Bar Weekly.png")
         panel.beginSheetModal(for: window) { result in
             guard result == .OK, let url = panel.url else { return }
             guard let png = WeeklyReportCard(report: report).pngData() else { exportFailed = true; return }
@@ -839,6 +1054,7 @@ func dumpWeeklyReport() {
     })
     let result: [String: Any] = [
         "time_zone": report.calendar.timeZone.identifier,
+        "pair": [report.pair.left.rawValue, report.pair.right.rawValue],
         "days": report.days.map { ["date": formatter.string(from: $0.date), "tokens": $0.tokens] },
         "models": report.models.map {
             ["model": $0.id.name, "provider": $0.id.provider.rawValue, "tokens": $0.tokens, "estimated_usd": twoDecimals($0.cost)]
