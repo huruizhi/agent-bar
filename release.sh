@@ -15,8 +15,9 @@ UNIVERSAL=1 ./scripts/bundle.sh dist/"Agent Bar.app"   # M 系列＋Intel 都能
 ZIP="dist/Agent-Bar-$VER.zip"
 rm -f "$ZIP"
 ditto -c -k --keepParent dist/"Agent Bar.app" "$ZIP"
+REPO=$(git remote get-url origin | sed -E 's#(git@github\.com:|https://github\.com/)##; s#\.git$##')
 git tag "v$VER"
-git push -q
+git push -q origin HEAD
 git push -q origin "v$VER"
-gh release create "v$VER" "$ZIP" --title "Agent Bar $VER" --notes "$NOTES"
-echo "已發佈 $VER：$(gh release view "v$VER" --json url -q .url)"
+gh release create "v$VER" "$ZIP" --repo "$REPO" --title "Agent Bar $VER" --notes "$NOTES"
+echo "已發佈 $VER：$(gh release view "v$VER" --repo "$REPO" --json url -q .url)"
