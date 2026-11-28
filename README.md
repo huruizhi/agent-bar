@@ -9,7 +9,7 @@
 
 Agent Bar pins live task activity, rate-limit quotas, and 7-day token cost reports for **Antigravity**, **Codex**, and **Claude Code** to the top edge of your Mac display. Built with Swift and AppKit, it runs locally without background servers or API keys: session states, quota snapshots, and token caches stay under your home directory.
 
-**Version 1.0.0** · macOS 14+ · Universal (`arm64` & `x86_64`) · [Releases](https://github.com/huruizhi/agent-island/releases) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
+**Version 1.0.0** · macOS 14+ · Universal (`arm64` & `x86_64`) · [Releases](https://github.com/huruizhi/agent-bar/releases) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
 
 ## What you see
 
@@ -55,7 +55,7 @@ Quota snapshots are cached in `~/.claude/tools/island/quota-cache.json` so openi
 
 ### Option A: Download release archive
 
-1. Download [`Agent-Bar-1.0.0.zip`](https://github.com/huruizhi/agent-island/releases/download/v1.0.0/Agent-Bar-1.0.0.zip) from [GitHub Releases](https://github.com/huruizhi/agent-island/releases/latest) and move **Agent Bar.app** to `/Applications`.
+1. Download [`Agent-Bar-1.0.0.zip`](https://github.com/huruizhi/agent-bar/releases/download/v1.0.0/Agent-Bar-1.0.0.zip) from [GitHub Releases](https://github.com/huruizhi/agent-bar/releases/latest) and move **Agent Bar.app** to `/Applications`.
 2. Because the binary uses ad-hoc code signing rather than an Apple Developer ID certificate, clear the quarantine attribute once before opening:
 
 ```sh
@@ -68,8 +68,8 @@ open -a "/Applications/Agent Bar.app"
 Requires Xcode or the Command Line Tools (`swiftc` and `/usr/bin/python3`):
 
 ```sh
-git clone https://github.com/huruizhi/agent-island.git
-cd agent-island
+git clone https://github.com/huruizhi/agent-bar.git
+cd agent-bar
 ./build.sh
 ```
 
@@ -77,7 +77,7 @@ cd agent-island
 
 1. **Connect your agents:** Right-click the top-edge bar → **Settings…** (`⌘,`) → **Tools & Quota**. Click **Connect** under **Antigravity** or **Claude Code** (existing config files are backed up before hook entries are written). **Codex** is detected automatically.
 2. **Enable up to two active tools:** Toggle on up to two connected tools. Unconnected tools and any third tool remain disabled until a slot is freed.
-3. **Position the bar:** Drag the bar left or right along the top edge to avoid menu bar items; click **Settings → General → Center** to reset.
+3. **Position the bar:** Drag the bar left or right along the top edge to avoid menu bar items; right-click the bar → **Center** (or **Settings → General → Center**) to reset.
 
 ## Controls
 
@@ -86,7 +86,7 @@ cd agent-island
 | **Left-click bar** | Toggle the expanded quota panel (clicking outside closes it) |
 | **Drag bar horizontally** | Move along the top edge; offset is saved in `tuning.json` |
 | **Two-finger horizontal swipe** | Switch between active task cards and the quota page |
-| **Right-click bar** | Open context menu (dismiss current task, Weekly Report, Settings, About, Quit) |
+| **Right-click bar** | Open context menu (Center, dismiss current task, Weekly Report, Settings, About, Quit) |
 | **Click sync timestamp** | Trigger an immediate background quota refresh |
 
 ## Compatibility and known limits

@@ -531,7 +531,7 @@ struct GeneralPage: View {
                        detail: L("按住小島頂部左右拖動。", "Drag the top of the island to move it left or right."),
                        last: true) {
                 Button(L("置中", "Center")) { store.t.islandOffset = 0 }
-                    .disabled(store.t.islandOffset == 0)
+                    .disabled(abs(store.t.islandOffset) <= 0.5)
             }
         }
     }
@@ -578,7 +578,7 @@ struct AboutPage: View {
         }
         SettingSection(title: L("資訊", "Info")) {
             SettingRow(title: L("原始碼", "Source code")) {
-                Link("github.com/huruizhi/agent-island", destination: URL(string: "https://github.com/huruizhi/agent-island")!)
+                Link("github.com/huruizhi/agent-bar", destination: URL(string: "https://github.com/huruizhi/agent-bar")!)
                     .font(.system(size: 13))
             }
             SettingRow(title: L("授權", "License"), detail: L("Agent Bar 採用 MIT 授權：可以免費使用、修改、分享，也可以用在商業用途，只要保留版權和授權聲明。", "Agent Bar is MIT licensed: you can use it for free, modify it, share it and use it commercially, as long as you keep the copyright and license notice."), last: true) {

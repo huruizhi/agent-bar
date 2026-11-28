@@ -817,6 +817,7 @@ struct PillView: View {
             .animation(.spring(response: 0.42, dampingFraction: 0.82), value: expanded)
             .animation(.spring(response: 0.42, dampingFraction: 0.76), value: screen.hover)
             .animation(.spring(response: 0.36, dampingFraction: 0.80), value: tuning.t.showCompactQuota)
+            .animation(.spring(response: 0.36, dampingFraction: 0.82), value: tuning.t.islandOffset)
             .animation(.spring(response: 0.34, dampingFraction: 0.85), value: display.key)
     }
 }
@@ -1254,6 +1255,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         model.dismissCurrent()
     }
 
+    @objc func centerIsland() {
+        tuning.dragOffset = nil
+        tuning.t.islandOffset = 0
+        trackMouseNow(throttled: false)
+    }
+
     @objc func openWeeklyReportAction() {
         openWeeklyReport()
     }
@@ -1289,13 +1296,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
 
     private func showIslandContextMenu(event: NSEvent, on island: IslandController) {
         let menu = NSMenu()
+        menu.autoenablesItems = false
         if island.state.clickedOpen && model.expanded && !model.viewingQuotaPage {
             let dismiss = NSMenuItem(title: L("收起目前任務", "Dismiss Current Task"),
                                      action: #selector(dismissCurrentTask), keyEquivalent: "")
             dismiss.target = self
             menu.addItem(dismiss)
-            menu.addItem(.separator())
         }
+        let center = NSMenuItem(title: L("置中", "Center"),
+                                action: #selector(centerIsland), keyEquivalent: "")
+        center.target = self
+        center.isEnabled = abs(tuning.islandOffset) > 0.5
+        menu.addItem(center)
+        menu.addItem(.separator())
+
         let weekly = NSMenuItem(title: L("周報…", "Weekly Report…"),
                                 action: #selector(openWeeklyReportAction), keyEquivalent: "")
         weekly.target = self

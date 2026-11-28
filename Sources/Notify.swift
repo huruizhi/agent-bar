@@ -2,7 +2,7 @@ import AppKit
 import UserNotifications
 
 // 完成通知：hook/notify.py 在 notify/ 放一個小檔案（標題、內文、Terminal 分頁的 tty），這裡讀到就用系統通知發出去。
-// 通知由小島自己發，顯示的是 Agent Island 的名字和圖示；macOS 14 以上、M 系列和 Intel 都能用。
+// 通知由小島自己發，顯示的是 Agent Bar 的名字和圖示；macOS 14 以上、M 系列和 Intel 都能用。
 // 點通知：回到任務所在的 app——Terminal 有 tty 就切到那個分頁；其他 app（Cursor 等）就把它叫到前面。
 
 let notifyDir = islandDataDir + "/notify"

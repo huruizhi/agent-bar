@@ -4,7 +4,7 @@
 通知的內文和小島顯示的「完成了什麼」是同一句，摘要只在 island_hook 算一次。
 兩個功能各有開關，存在 tuning.json（小島設定面板裡切換）。
 
-系統通知由 Agent Island 發：這裡在 notify/ 放一個小檔案（標題、內文、tty），app 讀到就發出去。
+系統通知由 Agent Bar 發：這裡在 notify/ 放一個小檔案（標題、內文、tty），app 讀到就發出去。
 點通知跳回原本的 Terminal 分頁：抓這個 process 繼承來的 controlling tty（例如 ttys003），
 app 點擊時用 AppleScript 在 Terminal 裡找 tty 相符的分頁切過去。背景任務沒有 controlling tty（ps 印 "??"），就不附加。
 

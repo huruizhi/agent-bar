@@ -9,7 +9,7 @@
 
 Agent Bar 將 **Antigravity**、**Codex** 與 **Claude Code** 的即時任務狀態、限額進度與最近 7 天的 Token 費用周報固定在 Mac 螢幕最頂端。採用原生 Swift 與 AppKit 開發，不依賴任何外部伺服器或 API Key，所有工作階段狀態、額度快照與統計快取皆儲存在本機目錄下。
 
-**版本 1.0.0** · macOS 14+ · 雙架構原生（`arm64` & `x86_64`） · [Releases 下載](https://github.com/huruizhi/agent-island/releases) · [變更紀錄](CHANGELOG.md) · [MIT 授權](LICENSE)
+**版本 1.0.0** · macOS 14+ · 雙架構原生（`arm64` & `x86_64`） · [Releases 下載](https://github.com/huruizhi/agent-bar/releases) · [變更紀錄](CHANGELOG.md) · [MIT 授權](LICENSE)
 
 ## 介面與核心呈現
 
@@ -55,7 +55,7 @@ Agent Bar 透過三條純本機路徑收集狀態與用量，不攔截網路流�
 
 ### 方式一：直接下載安裝包
 
-1. 從 [GitHub Releases](https://github.com/huruizhi/agent-island/releases/latest) 下載 [`Agent-Bar-1.0.0.zip`](https://github.com/huruizhi/agent-island/releases/download/v1.0.0/Agent-Bar-1.0.0.zip)，解壓後將 **Agent Bar.app** 移至 `/Applications`。
+1. 從 [GitHub Releases](https://github.com/huruizhi/agent-bar/releases/latest) 下載 [`Agent-Bar-1.0.0.zip`](https://github.com/huruizhi/agent-bar/releases/download/v1.0.0/Agent-Bar-1.0.0.zip)，解壓後將 **Agent Bar.app** 移至 `/Applications`。
 2. 應用程式採用本機自簽名（未綁定付費 Apple Developer ID 憑證），首次啟動前清除一次隔離屬性即可正常打開：
 
 ```sh
@@ -68,8 +68,8 @@ open -a "/Applications/Agent Bar.app"
 需安裝 Xcode 或命令列開發工具（提供 `swiftc` 與 `/usr/bin/python3`）：
 
 ```sh
-git clone https://github.com/huruizhi/agent-island.git
-cd agent-island
+git clone https://github.com/huruizhi/agent-bar.git
+cd agent-bar
 ./build.sh
 ```
 
@@ -77,7 +77,7 @@ cd agent-island
 
 1. **連接工具：** 在螢幕頂端小島按右鍵 →「**設定…**」（`⌘,`）→「**工具與額度**」，為 **Antigravity** 或 **Claude Code** 點擊「連接」（寫入前會自動備份原設定檔）；**Codex** 會自動偵測本機紀錄。
 2. **開啟最多兩個顯示工具：** 開啟最多兩個已連接的工具開關；未連接的工具與第三個工具會自動置灰停用。
-3. **調整水平位置：** 按住頂端小島左右拖動即可避開選單列圖示；在「設定 → 一般 → 置中」可一鍵恢復正中央。
+3. **調整水平位置：** 按住頂端小島左右拖動即可避開選單列圖示；在小島按右鍵選擇「**置中**」（或前往「設定 → 一般 → 置中」）可一鍵恢復正中央。
 
 ## 互動一覽
 
@@ -86,7 +86,7 @@ cd agent-island
 | **左鍵點擊小島** | 展開／收合額度看板（點擊外部區域自動收合） |
 | **按住頂部左右拖動** | 沿螢幕最頂端水平移動並自動儲存偏移量 |
 | **雙指左右滑動** | 在執行中的任務卡片與額度看板之間切換 |
-| **右鍵點擊小島** | 彈出管理選單（收起目前任務、周報、設定、關於、結束） |
+| **右鍵點擊小島** | 彈出管理選單（置中、收起目前任務、周報、設定、關於、結束） |
 | **點擊右下角同步時間** | 立即觸發一次背景額度同步 |
 
 ## 相容性與已知限制

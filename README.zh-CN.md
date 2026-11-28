@@ -9,7 +9,7 @@
 
 Agent Bar 将 **Antigravity**、**Codex** 与 **Claude Code** 的实时任务状态、限额进度以及最近 7 天的 Token 费用周报固定在 Mac 屏幕最顶端。基于原生 Swift 与 AppKit 构建，无需后台服务器或配置 API Key，所有会话状态、额度快照与统计缓存均保存在本机用户目录下。
 
-**版本 1.0.0** · macOS 14+ · 双架构原生（`arm64` & `x86_64`） · [Releases 下载](https://github.com/huruizhi/agent-island/releases) · [变更记录](CHANGELOG.md) · [MIT 许可](LICENSE)
+**版本 1.0.0** · macOS 14+ · 双架构原生（`arm64` & `x86_64`） · [Releases 下载](https://github.com/huruizhi/agent-bar/releases) · [变更记录](CHANGELOG.md) · [MIT 许可](LICENSE)
 
 ## 界面与核心呈现
 
@@ -55,7 +55,7 @@ Agent Bar 通过三条纯本机路径采集状态与用量，不拦截网络流�
 
 ### 方式一：直接下载安装包
 
-1. 从 [GitHub Releases](https://github.com/huruizhi/agent-island/releases/latest) 下载 [`Agent-Bar-1.0.0.zip`](https://github.com/huruizhi/agent-island/releases/download/v1.0.0/Agent-Bar-1.0.0.zip)，解压后将 **Agent Bar.app** 拖入 `/Applications`。
+1. 从 [GitHub Releases](https://github.com/huruizhi/agent-bar/releases/latest) 下载 [`Agent-Bar-1.0.0.zip`](https://github.com/huruizhi/agent-bar/releases/download/v1.0.0/Agent-Bar-1.0.0.zip)，解压后将 **Agent Bar.app** 拖入 `/Applications`。
 2. 应用采用本地自签名（未绑定付费 Apple Developer ID 证书），首次启动前清除一次隔离属性即可正常打开：
 
 ```sh
@@ -68,8 +68,8 @@ open -a "/Applications/Agent Bar.app"
 需安装 Xcode 或命令行开发工具（提供 `swiftc` 与 `/usr/bin/python3`）：
 
 ```sh
-git clone https://github.com/huruizhi/agent-island.git
-cd agent-island
+git clone https://github.com/huruizhi/agent-bar.git
+cd agent-bar
 ./build.sh
 ```
 
@@ -77,7 +77,7 @@ cd agent-island
 
 1. **连接工具：** 在屏幕顶端小岛按右键 →「**设置…**」（`⌘,`）→「**工具与额度**」，在 **Antigravity** 或 **Claude Code** 下点击「连接」（写入前会自动备份原配置文件）；**Codex** 会自动识别本机日志。
 2. **开启最多两个工具：** 打开最多两个已连接工具的显示开关；未连接的工具与第三个工具会自动置灰禁用。
-3. **调整水平位置：** 按住顶端小岛左右拖动即可避开系统菜单栏图标；在「设置 → 一般 → 置中」可一键恢复居中。
+3. **调整水平位置：** 按住顶端小岛左右拖动即可避开系统菜单栏图标；在小岛按右键选择「**居中**」（或前往「设置 → 一般 → 居中」）可一键恢复居中。
 
 ## 交互控制
 
@@ -86,7 +86,7 @@ cd agent-island
 | **左键点击小岛** | 展开／收合额度看板（点击外部区域自动收合） |
 | **按住顶部左右拖动** | 沿屏幕最顶端水平移动并持久化保存偏移量 |
 | **双指左右滑动** | 在执行中的任务卡片与额度看板之间切换 |
-| **右键点击小岛** | 弹出管理菜单（收起当前任务、周报、设置、关于、结束） |
+| **右键点击小岛** | 弹出管理菜单（居中、收起当前任务、周报、设置、关于、结束） |
 | **点击右下角同步时间** | 立即触发一次后台额度刷新 |
 
 ## 兼容性与已知限制
