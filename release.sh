@@ -11,10 +11,14 @@ git diff --quiet && git diff --cached --quiet || { echo "還有沒 commit 的修
 
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VER" app/Info.plist
 git diff --quiet || git commit -qam "Version $VER / 版本 $VER"   # 版本號已經是這版就不用另外 commit
-UNIVERSAL=1 ./scripts/bundle.sh dist/"Agent Bar.app"   # M 系列＋Intel 都能用
+TMP_STAGE=$(mktemp -d "${TMPDIR:-/tmp}/agent-bar-release.XXXXXX")
+trap 'rm -rf "$TMP_STAGE"' EXIT
+UNIVERSAL=1 ./scripts/bundle.sh "$TMP_STAGE/Agent Bar.app"   # M 系列＋Intel 都能用
+mkdir -p dist
+rm -rf dist/"Agent Bar.app"
 ZIP="dist/Agent-Bar-$VER.zip"
 rm -f "$ZIP"
-ditto -c -k --keepParent dist/"Agent Bar.app" "$ZIP"
+ditto -c -k --keepParent "$TMP_STAGE/Agent Bar.app" "$ZIP"
 REPO=$(git remote get-url origin | sed -E 's#(git@github\.com:|https://github\.com/)##; s#\.git$##')
 git tag "v$VER"
 git push -q origin HEAD

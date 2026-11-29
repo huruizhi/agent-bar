@@ -3,8 +3,8 @@
 [English](README.md) | [简体中文](README.zh-CN.md) | **繁體中文**
 
 <p align="center">
-  <img src="./assets/readme/hero.svg" width="100%"
-       alt="Agent Bar v1.0.0 介面概覽：貼合在 macOS 螢幕頂端的 Antigravity 與 Codex 雙欄額度梳狀刻度條與本機七日 Token 周報摘要">
+  <img src="./assets/readme/hero.zh-TW.svg" width="100%"
+       alt="Agent Bar v1.0.0 四幕動態展示：呈現於 macOS 螢幕頂端懸停速覽、展開雙欄梳狀額度看板、彈出七日 Token 周報卡與任務完成提醒">
 </p>
 
 Agent Bar 將 **Antigravity**、**Codex** 與 **Claude Code** 的即時任務狀態、限額進度與最近 7 天的 Token 費用周報固定在 Mac 螢幕最頂端。採用原生 Swift 與 AppKit 開發，不依賴任何外部伺服器或 API Key，所有工作階段狀態、額度快照與統計快取皆儲存在本機目錄下。

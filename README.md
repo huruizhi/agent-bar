@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="./assets/readme/hero.svg" width="100%"
-       alt="Agent Bar v1.0.0 overview showing live Antigravity and Codex quota comb meters pinned to the top edge of a macOS display">
+       alt="Agent Bar v1.0.0 four-scene animated preview: hover monitor, dual-column Antigravity and Codex quota comb meters, 7-day token report card, and completion alert">
 </p>
 
 Agent Bar pins live task activity, rate-limit quotas, and 7-day token cost reports for **Antigravity**, **Codex**, and **Claude Code** to the top edge of your Mac display. Built with Swift and AppKit, it runs locally without background servers or API keys: session states, quota snapshots, and token caches stay under your home directory.
