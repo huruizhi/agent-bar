@@ -55,7 +55,7 @@ Quota snapshots are cached in `~/.claude/tools/island/quota-cache.json` so openi
 
 ### Option A: Download release archive
 
-1. Download [`Agent-Bar-1.0.0.zip`](https://github.com/huruizhi/agent-bar/releases/download/v1.0.0/Agent-Bar-1.0.0.zip) from [GitHub Releases](https://github.com/huruizhi/agent-bar/releases/latest) and move **Agent Bar.app** to `/Applications`.
+1. Download [`Agent-Bar-1.1.0.zip`](https://github.com/huruizhi/agent-bar/releases/download/v1.1.0/Agent-Bar-1.1.0.zip) from [GitHub Releases](https://github.com/huruizhi/agent-bar/releases/latest) and move **Agent Bar.app** to `/Applications`.
 2. Because the binary uses ad-hoc code signing rather than an Apple Developer ID certificate, clear the quarantine attribute once before opening:
 
 ```sh

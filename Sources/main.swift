@@ -500,6 +500,8 @@ struct Display: Equatable {
 
 private enum IslandLayout {
     static let wing: CGFloat = 28
+    static let compactWing: CGFloat = 13
+    static let headerInset: CGFloat = 9
     static let radius: CGFloat = 24
     static let taskInset: CGFloat = 52
     static let lineGap: CGFloat = 8
@@ -510,12 +512,21 @@ private enum IslandLayout {
     static let quotaWarning: Double = 75
 }
 
-func compactNotchSize(_ tuning: Tuning, collapsed: CGSize, hover: Bool = false) -> CGSize {
-    let hasNotch = collapsed.height > 0
-    let center = hasNotch ? collapsed.width : 140
+private func compactNotchHeight(_ collapsed: CGSize) -> CGFloat {
+    collapsed.height > 0 ? max(collapsed.height, 32) : 30
+}
+
+private func compactNotchSize(_ tuning: Tuning, collapsed: CGSize, hover: Bool, expanded: Bool) -> CGSize {
+    let center = collapsed.height > 0 ? collapsed.width : (expanded ? 140 : 88)
     let showText = tuning.showCompactQuota || hover
-    let side: CGFloat = showText ? 100 : 40
-    return CGSize(width: center + 2 * side, height: hasNotch ? max(collapsed.height, 32) : 30)
+    var side: CGFloat = expanded && showText ? 100 : 40
+    if showText && !expanded {
+        let pair = UsageMonitor.shared.selectedPair(using: tuning)
+        let contentWidth = max(NotchWingPill.contentWidth(for: pair.left), NotchWingPill.contentWidth(for: pair.right))
+        // 保留實體瀏海的中央空間，並讓點擊範圍跟著同一個寬度調整。
+        side = max(side, contentWidth + IslandLayout.compactWing + IslandLayout.headerInset + 5)
+    }
+    return CGSize(width: center + 2 * side, height: compactNotchHeight(collapsed))
 }
 
 // 量字寬很慢，而滑鼠追蹤每 0.05 秒就要算一次小島大小：量過的字記起來，不重量。
@@ -543,7 +554,7 @@ func clampedIslandOffset(_ raw: Double, collapsed: CGSize, screenWidth: CGFloat)
 }
 
 func islandSize(_ display: Display, _ tuning: Tuning, collapsed: CGSize, expanded: Bool, hover: Bool = false) -> CGSize {
-    let compact = compactNotchSize(tuning, collapsed: collapsed, hover: hover)
+    let compact = compactNotchSize(tuning, collapsed: collapsed, hover: hover, expanded: expanded)
     guard expanded else { return compact }
     let header = compact.height
     if display.kind == .dashboard {
@@ -695,8 +706,8 @@ struct IslandBody: View {
     var body: some View {
         let dashboard = d.kind == .dashboard
         let size = islandSize(d, t, collapsed: collapsed, expanded: expanded, hover: hover)
-        let header = compactNotchSize(t, collapsed: collapsed, hover: hover).height
-        let wing = expanded ? IslandLayout.wing : 13
+        let header = compactNotchHeight(collapsed)
+        let wing = expanded ? IslandLayout.wing : IslandLayout.compactWing
         let shape = IslandShape(wing: wing, radius: expanded ? IslandLayout.radius : 11)
         let pair = usage.wingPair
         let providers = [pair.left, pair.right].compactMap { $0 }
@@ -715,7 +726,7 @@ struct IslandBody: View {
                     Spacer(minLength: 0)
                     if let right = pair.right { wingPill(right, isLeft: false) }
                 }
-                .padding(.horizontal, wing + 9)
+                .padding(.horizontal, wing + IslandLayout.headerInset)
                 .frame(height: header)
                 .allowsHitTesting(false)
             }
@@ -904,7 +915,7 @@ final class IslandController {
     }
 
     func headerContains(_ point: NSPoint, model: StateModel, tuning: TuningStore) -> Bool {
-        var header = compactNotchSize(tuning.t, collapsed: collapsed, hover: state.hover)
+        var header = compactNotchSize(tuning.t, collapsed: collapsed, hover: state.hover, expanded: state.clickedOpen)
         if state.clickedOpen {
             header.width = islandSize(currentDisplay(model: model), tuning.t,
                                       collapsed: collapsed, expanded: true, hover: state.hover).width

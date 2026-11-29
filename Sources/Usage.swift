@@ -227,6 +227,8 @@ struct UsageWindow: Codable, Equatable, Identifiable {
 
     var title: String { L(titleZh, titleEn) }
     var percentText: String { "\(Int(usedPercent.rounded()))%" }
+    // 舊的額度快取已保存週視窗的英文名稱；Codex 的 primary / secondary ID 不代表週期。
+    var isWeekly: Bool { titleEn == "Weekly" }
 
     var resetCompact: String {
         guard let r = resetsAt else { return "" }
@@ -302,13 +304,21 @@ struct ProviderSnapshot: Equatable, Identifiable {
     }
 
     // 劉海側翼顯示的主視窗：Antigravity 固定展示 Gemini 模型的使用量（優先 5 小時視窗，其次最緊迫的 Gemini 視窗）
-    var headlineWindow: UsageWindow? {
+    private var headlineWindow: UsageWindow? {
         if brand == .antigravity {
             let gemini = windows.filter { $0.id.hasPrefix("gemini-") || $0.quotaGroup == "Gemini" }
             if let g5h = gemini.first(where: { $0.id == "gemini-5h" }) { return g5h }
             if let bestGemini = gemini.max(by: { $0.usedPercent < $1.usedPercent }) { return bestGemini }
         }
         return windows.max(by: { $0.usedPercent < $1.usedPercent }) ?? windows.first
+    }
+
+    var compactWindows: [UsageWindow] {
+        guard let headline = headlineWindow else { return [] }
+        guard let other = windows.first(where: {
+            $0.quotaGroup == headline.quotaGroup && $0.isWeekly != headline.isWeekly
+        }) else { return [headline] }
+        return headline.isWeekly ? [other, headline] : [headline, other]
     }
 }
 
@@ -1007,6 +1017,13 @@ final class UsageMonitor: ObservableObject {
 // MARK: - 劉海常駐側翼視圖（Compact Notch Wings，參考 agent-island.dev/zh/#features）
 
 struct NotchWingPill: View {
+    private static let iconSize: CGFloat = 15.5
+    private static let iconSpacing: CGFloat = 5.5
+    private static let windowSpacing: CGFloat = 8
+    private static let labelSpacing: CGFloat = 2
+    private static let labelInset: CGFloat = 5
+    private static let fontSize: CGFloat = 11
+
     let snap: ProviderSnapshot
     let isLeft: Bool
     let showText: Bool
@@ -1018,43 +1035,65 @@ struct NotchWingPill: View {
         return .none
     }
 
-    private var isWarning: Bool {
-        snap.hasError || (snap.headlineWindow?.usedPercent ?? 0) >= warnThreshold
+    static func contentWidth(for snapshot: ProviderSnapshot?) -> CGFloat {
+        guard let snapshot else { return 0 }
+        let windows = snapshot.compactWindows
+        guard !windows.isEmpty else { return iconSize }
+        var width = iconSize + iconSpacing + 2 * labelInset + CGFloat(windows.count - 1) * windowSpacing
+        for window in windows {
+            width += textWidth(window.percentText, size: fontSize, weight: .semibold, rounded: true)
+            let reset = window.resetCompact
+            if !reset.isEmpty {
+                width += textWidth(reset, size: fontSize, weight: .semibold, rounded: true)
+                    + textWidth("·", size: fontSize, weight: .semibold, rounded: true) + 2 * labelSpacing
+            }
+        }
+        return width
     }
 
     var body: some View {
-        let warnColor = Color(.sRGB, red: 0.96, green: 0.65, blue: 0.14, opacity: 1)
-        let pctColor = isWarning ? warnColor : snap.brand.color
+        let windows = showText ? snap.compactWindows : []
 
-        HStack(spacing: 5.5) {
+        return HStack(spacing: Self.iconSpacing) {
             if isLeft { icon }
-            if showText, let window = snap.headlineWindow {
-                wingLabel(window, color: pctColor)
-                    // 從靠圖示那一側長出來：縮放＋淡入＋去模糊
-                    .transition(.asymmetric(
-                        insertion: .scale(scale: 0.4, anchor: isLeft ? .leading : .trailing)
-                            .combined(with: .opacity).combined(with: .blurOut(4)),
-                        removal: .scale(scale: 0.6, anchor: isLeft ? .leading : .trailing)
-                            .combined(with: .opacity)
-                            .animation(.easeIn(duration: 0.12))))
+            if !windows.isEmpty {
+                HStack(spacing: Self.windowSpacing) {
+                    ForEach(isLeft ? windows : Array(windows.reversed())) { window in
+                        wingLabel(window)
+                            .opacity(window.isWeekly && windows.count > 1 ? 0.6 : 1)
+                    }
+                }
+                .padding(.horizontal, Self.labelInset)
+                .padding(.vertical, 2)
+                .background(.white.opacity(0.07), in: Capsule())
+                // 從靠圖示那一側長出來：縮放＋淡入＋去模糊
+                .transition(.asymmetric(
+                    insertion: .scale(scale: 0.4, anchor: isLeft ? .leading : .trailing)
+                        .combined(with: .opacity).combined(with: .blurOut(4)),
+                    removal: .scale(scale: 0.6, anchor: isLeft ? .leading : .trailing)
+                        .combined(with: .opacity)
+                        .animation(.easeIn(duration: 0.12))))
             }
             if !isLeft { icon }
         }
         .fixedSize()
         .accessibilityElement(children: .combine)
         .accessibilityLabel(snap.brand.name)
+        .accessibilityValue(windows.map { "\($0.title) \($0.percentText), \($0.resetFull)" }.joined(separator: " · "))
     }
 
     private var icon: some View {
-        SpinningAgentIcon(brand: snap.brand, size: 15.5,
+        SpinningAgentIcon(brand: snap.brand, size: Self.iconSize,
                           spinning: snap.isWorking, reverse: !isLeft,
                           phase: snap.activePhase, badge: badge)
     }
 
-    private func wingLabel(_ window: UsageWindow, color: Color) -> some View {
+    private func wingLabel(_ window: UsageWindow) -> some View {
+        let warning = snap.hasError || window.usedPercent >= warnThreshold
+        let color = warning ? Color(.sRGB, red: 0.96, green: 0.65, blue: 0.14, opacity: 1) : snap.brand.color
         let percent = Text(window.percentText).foregroundColor(color)
         let reset = window.resetCompact
-        return HStack(spacing: 3) {
+        return HStack(spacing: Self.labelSpacing) {
             if isLeft { percent }
             if !reset.isEmpty {
                 if isLeft { Text("·").foregroundColor(.white.opacity(0.36)) }
@@ -1063,12 +1102,9 @@ struct NotchWingPill: View {
             }
             if !isLeft { percent }
         }
-        .font(.system(size: 11, weight: .semibold, design: .rounded))
+        .font(.system(size: Self.fontSize, weight: .semibold, design: .rounded))
         .monospacedDigit()
         .lineLimit(1)
-        .padding(.horizontal, 5)
-        .padding(.vertical, 2)
-        .background(.white.opacity(0.07), in: Capsule())
     }
 }
 

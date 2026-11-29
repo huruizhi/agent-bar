@@ -55,7 +55,7 @@ Agent Bar 透過三條純本機路徑收集狀態與用量，不攔截網路流�
 
 ### 方式一：直接下載安裝包
 
-1. 從 [GitHub Releases](https://github.com/huruizhi/agent-bar/releases/latest) 下載 [`Agent-Bar-1.0.0.zip`](https://github.com/huruizhi/agent-bar/releases/download/v1.0.0/Agent-Bar-1.0.0.zip)，解壓後將 **Agent Bar.app** 移至 `/Applications`。
+1. 從 [GitHub Releases](https://github.com/huruizhi/agent-bar/releases/latest) 下載 [`Agent-Bar-1.1.0.zip`](https://github.com/huruizhi/agent-bar/releases/download/v1.1.0/Agent-Bar-1.1.0.zip)，解壓後將 **Agent Bar.app** 移至 `/Applications`。
 2. 應用程式採用本機自簽名（未綁定付費 Apple Developer ID 憑證），首次啟動前清除一次隔離屬性即可正常打開：
 
 ```sh

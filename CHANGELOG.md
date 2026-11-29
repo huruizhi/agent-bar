@@ -1,5 +1,16 @@
 # Changelog / 變更紀錄
 
+## 1.1.0 — 2026-11-30
+
+- **Hourly and weekly quotas in one row.** When a tool reports both windows, Agent Bar displays them side by side in the compact bar and dims the weekly figures. The bar takes up less space at the top of the screen.
+  **在同一行查看短週期與每週額度。** 工具提供兩種週期時，Agent Bar 會在頂端窄條並排顯示，並將每週用量調暗。收合時也縮減了窄條的寬度。
+- **Center the bar with a right-click.** Choose **Center** from the context menu to return Agent Bar to the top center of the screen.
+  **用右鍵選單把窄條移回中央。** 在 Agent Bar 上按右鍵並選擇「置中」，即可移回螢幕頂端中央。
+- **Updated setup guides and demos.** The README now includes a Simplified Chinese edition and animated previews in all three languages. The **About** panel links to the Agent Bar repository.
+  **更新安裝指南和操作示範。** README 新增簡體中文版，三種語言的版本都加入操作動畫。「關於」頁也更新了原始碼連結。
+- **Release packaging.** The release script publishes to the repository configured as Git's `origin` and packages the app from a temporary directory.
+  **更新發佈流程。** 發佈腳本會在暫存目錄打包，並將發行版上傳到 Git 的 `origin` 所指向的儲存庫。
+
 ## 1.0.0 — 2026-11-29
 
 Initial release of **Agent Bar**. / **Agent Bar** 首個正式版本。
