@@ -258,6 +258,10 @@ struct UsageWindow: Codable, Equatable, Identifiable {
     }
 }
 
+enum AntigravityQuotaSource: String, Codable {
+    case desktop, cli
+}
+
 struct ProviderSnapshot: Equatable, Identifiable {
     var brand: AgentBrand
     var available: Bool = false
@@ -270,12 +274,18 @@ struct ProviderSnapshot: Equatable, Identifiable {
     var lastActivity: Date = .distantPast
     var quotaUpdatedAt: Date?
     var quotaRefreshFailed = false
+    var antigravityQuotaSource: AntigravityQuotaSource?
 
     var quotaSource: String {
         switch brand {
         case .claude: return L("Claude Code 本機估算", "Claude Code local estimate")
         case .codex: return L("Codex 本機額度紀錄", "Codex local quota log")
-        case .antigravity: return L("Antigravity 官方 CLI", "Official Antigravity CLI")
+        case .antigravity:
+            switch antigravityQuotaSource {
+            case .desktop: return L("Antigravity 桌面版", "Antigravity Desktop")
+            case .cli: return L("Antigravity 官方 CLI", "Official Antigravity CLI")
+            case nil: return L("Antigravity 額度來源尚未確認", "Antigravity quota source not yet available")
+            }
         }
     }
 
@@ -339,6 +349,7 @@ private struct PersistedQuotaCache: Codable {
         var plan: String
         var buckets: [String: AntigravityBucketPersisted]
         var received: Date
+        var source: AntigravityQuotaSource?
     }
     struct AntigravityBucketPersisted: Codable {
         var remainingFraction: Double
@@ -346,7 +357,7 @@ private struct PersistedQuotaCache: Codable {
     }
 }
 
-// MARK: - UsageMonitor（讀 Codex rate_limits、Claude 會話統計與 Antigravity CLI 額度）
+// MARK: - UsageMonitor（讀 Codex rate_limits、Claude 會話統計與 Antigravity 額度）
 
 final class UsageMonitor: ObservableObject {
     static let shared = UsageMonitor()
@@ -367,7 +378,8 @@ final class UsageMonitor: ObservableObject {
     // 只有使用者手動點擊「立即刷新」時才顯示刷新狀態，背景定時／日誌觸發的靜默掃描不閃動按鈕
     @Published private(set) var isRefreshingQuota = false
     private var lastAntigravityQuotaAttempt = Date.distantPast
-    private var antigravityQuota: (snapshot: AntigravityQuota, received: Date)?
+    private var lastAntigravityDesktopPID: pid_t?
+    private var antigravityQuota: (snapshot: AntigravityQuota, received: Date, source: AntigravityQuotaSource)?
     private var antigravityRefreshFailed = false
     private var unreadSummaries: [AgentBrand: String] = [:]
     private var seenPhases: [String: String] = [:]
@@ -397,7 +409,7 @@ final class UsageMonitor: ObservableObject {
             let quota = AntigravityQuota(plan: Self.normalizePlanTag(ag.plan), buckets: mapped)
             let validWindows = quota.windows(at: now)
             if !validWindows.isEmpty {
-                antigravityQuota = (quota, ag.received)
+                antigravityQuota = (quota, ag.received, ag.source ?? .cli)
             }
         }
         for brand in AgentBrand.allCases {
@@ -416,11 +428,13 @@ final class UsageMonitor: ObservableObject {
                 snap.planTag = Self.normalizePlanTag(ag.snapshot.plan.isEmpty ? entry.planTag : ag.snapshot.plan)
                 snap.windows = ag.snapshot.windows(at: now)
                 snap.quotaUpdatedAt = ag.received
+                snap.antigravityQuotaSource = ag.source
             } else if !normalizedWindows.isEmpty || entry.available {
                 snap.available = entry.available
                 snap.planTag = Self.normalizePlanTag(entry.planTag)
                 snap.windows = normalizedWindows
                 snap.quotaUpdatedAt = entry.quotaUpdatedAt
+                if brand == .antigravity && !normalizedWindows.isEmpty { snap.antigravityQuotaSource = .cli }
             }
             snap.lastActivity = max(snap.lastActivity, entry.lastActivity)
             providers[brand] = snap
@@ -442,7 +456,7 @@ final class UsageMonitor: ObservableObject {
                     remainingFraction: $0.value.remainingFraction, resetTime: $0.value.resetTime))
             })
             cache.antigravityQuota = PersistedQuotaCache.AntigravityPersisted(
-                plan: ag.snapshot.plan, buckets: buckets, received: ag.received
+                plan: ag.snapshot.plan, buckets: buckets, received: ag.received, source: ag.source
             )
         }
         if let data = try? JSONEncoder().encode(cache) {
@@ -639,12 +653,14 @@ final class UsageMonitor: ObservableObject {
         var cur = providers[brand] ?? ProviderSnapshot(brand: brand)
         cur.available = scanned.available || cur.activeTasks > 0 || cur.unreadDone != nil
         let normalizedPlan = Self.normalizePlanTag(scanned.planTag)
-        if !normalizedPlan.isEmpty { cur.planTag = normalizedPlan }
+        let quotaSourceChanged = scanned.antigravityQuotaSource.map { $0 != cur.antigravityQuotaSource } ?? false
+        if !normalizedPlan.isEmpty || quotaSourceChanged { cur.planTag = normalizedPlan }
         if !scanned.windows.isEmpty || cur.windows.isEmpty {
             cur.windows = scanned.windows
         }
         cur.quotaUpdatedAt = scanned.quotaUpdatedAt ?? cur.quotaUpdatedAt
         cur.quotaRefreshFailed = scanned.quotaRefreshFailed
+        cur.antigravityQuotaSource = scanned.antigravityQuotaSource ?? cur.antigravityQuotaSource
         cur.lastActivity = max(cur.lastActivity, scanned.lastActivity)
         if providers[brand] != cur {
             providers[brand] = cur
@@ -659,6 +675,7 @@ final class UsageMonitor: ObservableObject {
         var lastActivity: Date
         var quotaUpdatedAt: Date? = nil
         var quotaRefreshFailed = false
+        var antigravityQuotaSource: AntigravityQuotaSource? = nil
     }
 
     private struct CodexCachedFile {
@@ -884,7 +901,7 @@ final class UsageMonitor: ObservableObject {
         )
     }
 
-    // Antigravity exposes account quotas through its documented CLI status-line payload.
+    // The desktop snapshot and CLI status line use the same quota bucket IDs.
     private struct AntigravityQuota: Decodable {
         struct Bucket: Decodable {
             let remainingFraction: Double
@@ -925,7 +942,12 @@ final class UsageMonitor: ObservableObject {
     private func refreshAntigravityQuota(force: Bool) {
         let now = Date()
         let home = NSHomeDirectory()
-        let found = ["antigravity", "antigravity-cli"].contains {
+        let desktopPID = NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.antigravity")
+            .first?.processIdentifier
+        let desktopChanged = desktopPID != lastAntigravityDesktopPID
+        let needsStartupFallback = desktopPID == nil && lastAntigravityQuotaAttempt == .distantPast
+            && antigravityQuota?.source == .desktop
+        let found = desktopPID != nil || ["antigravity", "antigravity-cli"].contains {
             FileManager.default.fileExists(atPath: "\(home)/.gemini/\($0)")
         }
         applyAntigravityQuota(available: found, now: now)
@@ -942,15 +964,18 @@ final class UsageMonitor: ObservableObject {
         }()
         let cooldown: TimeInterval = anyBucketReset ? 20 : 120
         guard found, !refreshingAntigravity,
-              force || (!cacheFresh && now.timeIntervalSince(lastAntigravityQuotaAttempt) >= cooldown) else { return }
+              force || desktopChanged || needsStartupFallback
+                || (!cacheFresh && now.timeIntervalSince(lastAntigravityQuotaAttempt) >= cooldown)
+        else { return }
         lastAntigravityQuotaAttempt = now
+        lastAntigravityDesktopPID = desktopPID
         refreshingAntigravity = true
         if force {
             manualAntigravityPending = true
             updateManualRefreshState()
         }
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let snapshot = Self.fetchAntigravityQuota()
+            let result = Self.fetchAntigravityQuota()
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 defer {
@@ -959,11 +984,13 @@ final class UsageMonitor: ObservableObject {
                     self.updateManualRefreshState()
                 }
                 let received = Date()
-                if var snapshot, !snapshot.windows(at: received).isEmpty {
-                    let normalized = Self.normalizePlanTag(snapshot.plan)
-                    let prevPlan = self.antigravityQuota?.snapshot.plan ?? ""
-                    snapshot = AntigravityQuota(plan: normalized.isEmpty ? prevPlan : normalized, buckets: snapshot.buckets)
-                    self.antigravityQuota = (snapshot, received)
+                if let result {
+                    let normalized = Self.normalizePlanTag(result.snapshot.plan)
+                    let previous = self.antigravityQuota
+                    let prevPlan = previous?.source == result.source ? previous?.snapshot.plan ?? "" : ""
+                    let snapshot = AntigravityQuota(plan: normalized.isEmpty ? prevPlan : normalized,
+                                                    buckets: result.snapshot.buckets)
+                    self.antigravityQuota = (snapshot, received, result.source)
                     self.antigravityRefreshFailed = false
                     self.saveQuotaCache()
                 } else {
@@ -983,25 +1010,30 @@ final class UsageMonitor: ObservableObject {
         merge(ScannedProvider(available: available, planTag: current?.plan ?? "",
                               windows: current?.windows(at: now) ?? [], lastActivity: .distantPast,
                               quotaUpdatedAt: antigravityQuota?.received,
-                              quotaRefreshFailed: available && antigravityRefreshFailed),
+                              quotaRefreshFailed: available && antigravityRefreshFailed,
+                              antigravityQuotaSource: antigravityQuota?.source),
               for: .antigravity)
     }
 
-    private static func fetchAntigravityQuota() -> AntigravityQuota? {
+    private static func fetchAntigravityQuota() -> (snapshot: AntigravityQuota, source: AntigravityQuotaSource)? {
         guard let script = Bundle.main.url(forResource: "antigravity_quota", withExtension: "py", subdirectory: "hook") else {
             return nil
         }
+        if let desktop = readAntigravityQuota(script, arguments: ["desktop"]) { return (desktop, .desktop) }
         let home = NSHomeDirectory()
         let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
         let candidates = ["\(home)/.local/bin/agy", "\(home)/.gemini/antigravity-cli/bin/agy",
                           "/opt/homebrew/bin/agy", "/usr/local/bin/agy"]
             + path.split(separator: ":").filter { $0.hasPrefix("/") }.map { "\($0)/agy" }
         guard let agy = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return nil }
+        return readAntigravityQuota(script, arguments: ["fetch", agy]).map { ($0, .cli) }
+    }
 
+    private static func readAntigravityQuota(_ script: URL, arguments: [String]) -> AntigravityQuota? {
         let process = Process()
         let output = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        process.arguments = [script.path, "fetch", agy]
+        process.arguments = [script.path] + arguments
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         guard (try? process.run()) != nil else { return nil }
@@ -1010,7 +1042,9 @@ final class UsageMonitor: ObservableObject {
         guard process.terminationStatus == 0 else { return nil }
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return try? decoder.decode(AntigravityQuota.self, from: data)
+        guard let snapshot = try? decoder.decode(AntigravityQuota.self, from: data),
+              !snapshot.windows(at: Date()).isEmpty else { return nil }
+        return snapshot
     }
 }
 
