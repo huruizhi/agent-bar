@@ -9,7 +9,7 @@
 
 Agent Bar 将 **Antigravity**、**Codex** 与 **Claude Code** 的实时任务状态、限额进度以及最近 7 天的 Token 费用周报固定在 Mac 屏幕最顶端。基于原生 Swift 与 AppKit 构建，无需后台服务器或配置 API Key，所有会话状态、额度快照与统计缓存均保存在本机用户目录下。
 
-**版本 1.0.0** · macOS 14+ · 双架构原生（`arm64` & `x86_64`） · [Releases 下载](https://github.com/huruizhi/agent-bar/releases) · [变更记录](CHANGELOG.md) · [MIT 许可](LICENSE)
+**版本 1.2.0** · macOS 14+ · 双架构原生（`arm64` & `x86_64`） · [Releases 下载](https://github.com/huruizhi/agent-bar/releases) · [变更记录](CHANGELOG.md) · [MIT 许可](LICENSE)
 
 ## 界面与核心呈现
 
@@ -45,7 +45,7 @@ Agent Bar 通过三条纯本机路径采集状态与用量，不拦截网络流�
 
 | 工具 | 任务状态来源 | 额度与 Token 统计来源 | 连接方式 |
 | --- | --- | --- | --- |
-| **Antigravity** | `~/.gemini/config/hooks.json` 官方生命周期 hook | 已登录 `agy` CLI 的 `statusLine` 输出 ＋ `~/.gemini/antigravity*/brain/**/transcript.jsonl` | 在设置页点击「连接」 |
+| **Antigravity** | `~/.gemini/config/hooks.json` 官方生命周期 hook | 额度优先从正在运行的桌面版读取，读不到时使用已登录的 `agy` CLI。Token 用量来自 `~/.gemini/antigravity*/brain/**/transcript.jsonl`。 | 在设置页点击「连接」 |
 | **Codex** | 只读监听 `~/.codex/sessions/**/*.jsonl` | 会话日志内官方 `rate_limits` 百分比与 `token_count` 增量 | 检测到目录自动启用 |
 | **Claude Code** | `~/.claude/settings.json` 生命周期 hook | `~/.claude/projects/**/*.jsonl` 会话记录本机估算与明细 | 在设置页点击「连接」 |
 
@@ -55,7 +55,7 @@ Agent Bar 通过三条纯本机路径采集状态与用量，不拦截网络流�
 
 ### 方式一：直接下载安装包
 
-1. 从 [GitHub Releases](https://github.com/huruizhi/agent-bar/releases/latest) 下载 [`Agent-Bar-1.1.0.zip`](https://github.com/huruizhi/agent-bar/releases/download/v1.1.0/Agent-Bar-1.1.0.zip)，解压后将 **Agent Bar.app** 拖入 `/Applications`。
+1. 从 [GitHub Releases](https://github.com/huruizhi/agent-bar/releases/latest) 下载 [`Agent-Bar-1.2.0.zip`](https://github.com/huruizhi/agent-bar/releases/download/v1.2.0/Agent-Bar-1.2.0.zip)，解压后将 **Agent Bar.app** 拖入 `/Applications`。
 2. 应用采用本地自签名（未绑定付费 Apple Developer ID 证书），首次启动前清除一次隔离属性即可正常打开：
 
 ```sh

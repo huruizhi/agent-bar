@@ -1,5 +1,12 @@
 # Changelog / 變更紀錄
 
+## 1.2.0 — 2026-12-01
+
+- **Read quotas from Antigravity Desktop.** Agent Bar tries the running desktop app first and falls back to a signed-in `agy` CLI when desktop quotas are unavailable. If the desktop app supplies quota data, you can see your five-hour and weekly limits without installing the CLI.
+  **支援從 Antigravity 桌面版讀取額度。** Agent Bar 會先讀取正在執行的桌面版，讀不到時再使用已登入的 `agy` CLI。桌面版有提供額度資料時，只裝桌面版就能查看 5 小時與每週額度。
+- **See where quota data came from.** Open **Settings → Quota data** to see the source of the displayed Antigravity snapshot and when it was last updated.
+  **查看額度來源。** 在「設定 → 額度資料」可查看目前顯示的 Antigravity 額度來自桌面版或 CLI，以及最後更新時間。
+
 ## 1.1.0 — 2026-11-30
 
 - **Hourly and weekly quotas in one row.** When a tool reports both windows, Agent Bar displays them side by side in the compact bar and dims the weekly figures. The bar takes up less space at the top of the screen.

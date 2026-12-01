@@ -9,7 +9,7 @@
 
 Agent Bar pins live task activity, rate-limit quotas, and 7-day token cost reports for **Antigravity**, **Codex**, and **Claude Code** to the top edge of your Mac display. Built with Swift and AppKit, it runs locally without background servers or API keys: session states, quota snapshots, and token caches stay under your home directory.
 
-**Version 1.0.0** · macOS 14+ · Universal (`arm64` & `x86_64`) · [Releases](https://github.com/huruizhi/agent-bar/releases) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
+**Version 1.2.0** · macOS 14+ · Universal (`arm64` & `x86_64`) · [Releases](https://github.com/huruizhi/agent-bar/releases) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
 
 ## What you see
 
@@ -45,7 +45,7 @@ Agent Bar combines three local telemetry paths without intercepting network traf
 
 | Agent | Activity source | Quota & token source | Setup |
 | --- | --- | --- | --- |
-| **Antigravity** | Lifecycle hooks in `~/.gemini/config/hooks.json` | Signed-in `agy` CLI `statusLine` payload + `~/.gemini/antigravity*/brain/**/transcript.jsonl` | Click **Connect** in Settings |
+| **Antigravity** | Lifecycle hooks in `~/.gemini/config/hooks.json` | Quotas from the running desktop app, with signed-in `agy` CLI as a fallback. Token usage from `~/.gemini/antigravity*/brain/**/transcript.jsonl`. | Click **Connect** in Settings |
 | **Codex** | Read-only file watcher on `~/.codex/sessions/**/*.jsonl` | Official `rate_limits` events & `token_count` deltas in session logs | Automatic when `~/.codex/sessions` exists |
 | **Claude Code** | Lifecycle hooks in `~/.claude/settings.json` | Local 5h / 7d token estimates & transcripts in `~/.claude/projects/**/*.jsonl` | Click **Connect** in Settings |
 
@@ -55,7 +55,7 @@ Quota snapshots are cached in `~/.claude/tools/island/quota-cache.json` so openi
 
 ### Option A: Download release archive
 
-1. Download [`Agent-Bar-1.1.0.zip`](https://github.com/huruizhi/agent-bar/releases/download/v1.1.0/Agent-Bar-1.1.0.zip) from [GitHub Releases](https://github.com/huruizhi/agent-bar/releases/latest) and move **Agent Bar.app** to `/Applications`.
+1. Download [`Agent-Bar-1.2.0.zip`](https://github.com/huruizhi/agent-bar/releases/download/v1.2.0/Agent-Bar-1.2.0.zip) from [GitHub Releases](https://github.com/huruizhi/agent-bar/releases/latest) and move **Agent Bar.app** to `/Applications`.
 2. Because the binary uses ad-hoc code signing rather than an Apple Developer ID certificate, clear the quarantine attribute once before opening:
 
 ```sh
