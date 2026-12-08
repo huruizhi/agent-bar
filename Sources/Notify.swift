@@ -86,9 +86,11 @@ enum DoneNotifier {
         }
     }
 
-    // 點了完成通知：回到任務所在的地方。不知道是哪個 app 時預設 Terminal。
+    // 舊通知可能誤把 Agent Bar 當成來源，避免重新開啟自己。
     static func returnToTask(tty: String?, app: String?) {
-        let bundle = (app?.isEmpty == false ? app! : "com.apple.Terminal")
+        let bundle = app.flatMap { $0.isEmpty ? nil : $0 } ?? (tty == nil ? nil : "com.apple.Terminal")
+        guard let bundle, bundle != Bundle.main.bundleIdentifier,
+              bundle != "com.rayhu.agentbar", bundle != "com.jean.claudeisland" else { return }
         if bundle == "com.apple.Terminal", let tty {
             focusTerminalTab(tty)
         } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) {

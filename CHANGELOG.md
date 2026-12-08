@@ -1,5 +1,12 @@
 # Changelog / 變更紀錄
 
+## 1.2.1 — 2026-12-08
+
+- **Daily totals in the weekly report.** Every bar shows its token count, including zero. The chart marks today separately, highlights the busiest day, and labels the total as usage over the last seven days.
+  **周報顯示每日用量。** 每根柱子上方都標出當天的 Token 數量，沒有用量時顯示 0。圖表會標出今天並高亮用量最高的一天，總量標題也改為「近 7 天 Token 用量」。
+- **Corrected Codex notification destinations.** Completion notifications from Orca and Codex Desktop now target the app where the task ran. Notifications with an invalid destination no longer try to reopen Agent Bar itself.
+  **修正 Codex 完成通知的跳轉。** Orca 和 Codex 桌面版的任務通知會帶回任務所在的應用程式。目的地無效時，Agent Bar 會略過跳轉。
+
 ## 1.2.0 — 2026-12-01
 
 - **Read quotas from Antigravity Desktop.** Agent Bar tries the running desktop app first and falls back to a signed-in `agy` CLI when desktop quotas are unavailable. If the desktop app supplies quota data, you can see your five-hour and weekly limits without installing the CLI.

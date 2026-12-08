@@ -79,7 +79,7 @@ def controlling_tty():
     return out if out and out != "??" else None
 
 
-def finished(summary, title="Claude Code"):
+def finished(summary, title="Claude Code", origin=None):
     """任務完成：依設定發系統通知（交給 app）、播音效。"""
     notify_on, sound_on, sound = settings()
 
@@ -94,9 +94,11 @@ def finished(summary, title="Claude Code"):
     body = summary or ("Done" if _english() else "完成了")
     if len(body) > BODY_CHARS:
         body = body[: BODY_CHARS - 1].rstrip() + "…"
-    # app：任務是在哪個 app 裡跑的（Terminal、Cursor…），macOS 會把開啟它的 app 放在這個環境變數
-    req = {"title": title, "body": body, "tty": controlling_tty(),
-           "app": os.environ.get("__CFBundleIdentifier", ""), "ts": time.time()}
+    # Hook 在任務行程中執行時可以繼承來源。由 Agent Bar 代發時，呼叫方要傳入任務來源。
+    app, tty = origin if origin is not None else (os.environ.get("__CFBundleIdentifier", ""), controlling_tty())
+    if app in {"com.rayhu.agentbar", "com.jean.claudeisland"}:
+        app, tty = None, None
+    req = {"title": title, "body": body, "tty": tty, "app": app, "ts": time.time()}
     try:
         os.makedirs(NOTIFY_DIR, exist_ok=True)
         tmp = os.path.join(NOTIFY_DIR, ".%d.tmp" % os.getpid())

@@ -734,7 +734,7 @@ private struct WeeklyReportCard: View {
         let parts = WeeklyFormat.tokenParts(report.tokens)
         let dollars = WeeklyFormat.dollars(report.cost)
         return VStack(alignment: .leading, spacing: 1) {
-            Text(L("本周 Token 消耗量", "Tokens this week"))
+            Text(L("近 7 天 Token 用量", "Tokens in the last 7 days"))
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(muted)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -809,28 +809,29 @@ private struct WeeklyReportCard: View {
 
     private var dailyChart: some View {
         let peak = report.days.max { $0.tokens < $1.tokens }
+        let today = report.days.last?.id
         return HStack(alignment: .bottom, spacing: 5) {
             ForEach(report.days) { day in
-                let highlighted = day.id == peak?.id
+                let isPeak = day.id == peak?.id
+                let isToday = day.id == today
+                let weekday = WeeklyFormat.weekday(day.date, calendar: report.calendar)
                 let fraction = Double(day.tokens) / Double(max(peak?.tokens ?? 0, 1))
                 VStack(spacing: 5) {
-                    if highlighted {
-                        Text(WeeklyFormat.tokens(day.tokens))
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(weeklyMint)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                    }
+                    Text(WeeklyFormat.tokens(day.tokens))
+                        .font(.system(size: 10, weight: isPeak ? .bold : .semibold))
+                        .foregroundStyle(isPeak ? weeklyMint : muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                     RoundedRectangle(cornerRadius: 4)
-                        .fill(highlighted ? weeklyMint : .white.opacity(0.21))
+                        .fill(isPeak ? weeklyMint : .white.opacity(0.21))
                         .frame(width: 22, height: max(2, 65 * fraction))
-                    Text(WeeklyFormat.weekday(day.date, calendar: report.calendar))
-                        .font(.system(size: 10, weight: highlighted ? .bold : .medium))
-                        .foregroundStyle(highlighted ? .white : muted)
+                    Text(isToday ? L("今天", "Today") : weekday)
+                        .font(.system(size: 10, weight: isToday ? .bold : .medium))
+                        .foregroundStyle(isToday ? .white : muted)
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(WeeklyFormat.weekday(day.date, calendar: report.calendar))
+                .accessibilityLabel(isToday ? L("今天，星期\(weekday)", "Today, \(weekday)") : weekday)
                 .accessibilityValue(WeeklyFormat.tokens(day.tokens))
             }
         }

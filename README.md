@@ -9,7 +9,7 @@
 
 Agent Bar pins live task activity, rate-limit quotas, and 7-day token cost reports for **Antigravity**, **Codex**, and **Claude Code** to the top edge of your Mac display. Built with Swift and AppKit, it runs locally without background servers or API keys: session states, quota snapshots, and token caches stay under your home directory.
 
-**Version 1.2.0** · macOS 14+ · Universal (`arm64` & `x86_64`) · [Releases](https://github.com/huruizhi/agent-bar/releases) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
+**Version 1.2.1** · macOS 14+ · Universal (`arm64` & `x86_64`) · [Releases](https://github.com/huruizhi/agent-bar/releases) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
 
 ## What you see
 
@@ -55,7 +55,7 @@ Quota snapshots are cached in `~/.claude/tools/island/quota-cache.json` so openi
 
 ### Option A: Download release archive
 
-1. Download [`Agent-Bar-1.2.0.zip`](https://github.com/huruizhi/agent-bar/releases/download/v1.2.0/Agent-Bar-1.2.0.zip) from [GitHub Releases](https://github.com/huruizhi/agent-bar/releases/latest) and move **Agent Bar.app** to `/Applications`.
+1. Download [`Agent-Bar-1.2.1.zip`](https://github.com/huruizhi/agent-bar/releases/download/v1.2.1/Agent-Bar-1.2.1.zip) from [GitHub Releases](https://github.com/huruizhi/agent-bar/releases/latest) and move **Agent Bar.app** to `/Applications`.
 2. Because the binary uses ad-hoc code signing rather than an Apple Developer ID certificate, clear the quarantine attribute once before opening:
 
 ```sh

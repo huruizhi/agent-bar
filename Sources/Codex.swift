@@ -9,7 +9,7 @@ final class CodexWatcher {
     static let shared = CodexWatcher()
     static var root = NSHomeDirectory() + "/.codex/sessions"
     static var available: Bool { FileManager.default.fileExists(atPath: root) }
-    static var onDone: (String) -> Void = notifyDone   // 完成時要做的事（測試時換掉，才不會真的發通知）
+    static var onDone: (String, String?) -> Void = notifyDone   // 完成時要做的事（測試時換掉，才不會真的發通知）
 
     private struct Thread {
         var offset: UInt64 = 0
@@ -17,6 +17,7 @@ final class CodexWatcher {
         var state: [String: Any] = [:]
         var title = ""
         var project = ""
+        var app: String?
         var started = false
     }
 
@@ -75,6 +76,16 @@ final class CodexWatcher {
             // 第一次看到這個檔：只讀最後一段就好（找得到目前這一輪的開頭）；id 先用檔名，之後 session_meta 會蓋掉
             t.offset = size > 400_000 ? size - 400_000 : 0
             t.state["id"] = "codex-" + ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+            // 大檔從末尾開始追蹤，仍要從開頭的 session_meta 取得通知來源。
+            if t.offset > 0 {
+                try? fh.seek(toOffset: 0)
+                if let header = try? fh.read(upToCount: 256_000),
+                   let end = header.firstIndex(of: UInt8(ascii: "\n")),
+                   let row = try? JSONSerialization.jsonObject(with: Data(header[..<end])) as? [String: Any],
+                   row["type"] as? String == "session_meta" {
+                    _ = apply(row, to: &t)
+                }
+            }
         }
         guard size > t.offset else { threads[path] = t; return }
         try? fh.seek(toOffset: t.offset)
@@ -95,7 +106,7 @@ final class CodexWatcher {
         // 剛打開 app 時讀到的是過去的紀錄：只有最後一筆是最近 30 秒內的才顯示，而且不發完成通知
         if firstRead && Date().timeIntervalSince1970 - lastAt > 30 { return }
         write(id, t)
-        if let finished, !firstRead, appTuning.t.systemNotify || appTuning.t.completionSound { Self.onDone(finished) }
+        if let finished, !firstRead, appTuning.t.systemNotify || appTuning.t.completionSound { Self.onDone(finished, t.app) }
     }
 
     // 一行紀錄 → 更新狀態；這一輪完成時回傳完成摘要
@@ -109,7 +120,14 @@ final class CodexWatcher {
             t.state["detail"] = detail
         }
         switch (type, kind) {
-        case ("session_meta", _), ("turn_context", _):
+        case ("session_meta", _):
+            switch p["originator"] as? String {
+            case "orca_desktop": t.app = "com.stablyai.orca"
+            case "Codex Desktop", "codex_work_desktop": t.app = "com.openai.codex"
+            default: break
+            }
+            fallthrough
+        case ("turn_context", _):
             if let cwd = p["cwd"] as? String { t.project = (cwd as NSString).lastPathComponent }
         case ("event_msg", "task_started"):
             t.started = true
@@ -207,12 +225,12 @@ final class CodexWatcher {
     }
 
     // 完成時的系統通知和音效：跟 Claude Code 共用打包在 app 裡的 notify.py
-    static func notifyDone(_ summary: String) {
+    static func notifyDone(_ summary: String, app: String?) {
         guard let hookDir = Bundle.main.resourceURL?.appendingPathComponent("hook").path else { return }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        p.arguments = ["-c", "import sys; sys.path.insert(0, sys.argv[1]); import notify; notify.finished(sys.argv[2], title='Codex')",
-                       hookDir, summary]
+        p.arguments = ["-c", "import sys; sys.path.insert(0, sys.argv[1]); import notify; notify.finished(sys.argv[2], title='Codex', origin=(sys.argv[3] or None, None))",
+                       hookDir, summary, app ?? ""]
         try? p.run()
     }
 }
